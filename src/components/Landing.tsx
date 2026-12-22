@@ -14,7 +14,9 @@ const SCENES: { mood: Mood; you: string; ask: string }[] = [
   { mood: "campfire", you: "Waited for someone else to decide.", ask: "Who was there and could tell you what they noticed?" },
 ];
 
-export function Landing({ google, demo, failed }: { google: boolean; demo: boolean; failed: boolean }) {
+export function Landing({ google: hasGoogle, demo: hasDemo, failed, missing }: { missing: string[]; google: boolean; demo: boolean; failed: boolean }) {
+  const google = hasGoogle && !missing.length;
+  const demo = hasDemo && !missing.length;
   const [n, setN] = useState(0);
   const [name, setName] = useState("");
   const land = useMemo(() => makeTerritory("welcome"), []);
@@ -41,7 +43,7 @@ export function Landing({ google, demo, failed }: { google: boolean; demo: boole
             <button className="button">Test sign-in</button>
           </form>
         )}
-        {!google && !demo && <p className="problem">Sign-in is not set up yet. Add the Google keys to the settings.</p>}
+        {missing.length > 0 && <p className="notice">Sign-in opens soon. Settings still to add: {missing.join(", ")}.</p>}
         <p className="fine">For people aged 18 and over in this first version. Your conversations stay private.</p>
       </div>
     </main>

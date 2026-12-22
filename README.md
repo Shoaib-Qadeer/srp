@@ -58,8 +58,9 @@ Sign in as `admin`, and use other names in private windows. Without MongoDB, eve
 2. Add the settings from `.env.example`, except `DEMO_LOGIN`. Set `NEXTAUTH_URL` to the live address.
 3. In Google Cloud, create an OAuth client of type "Web application" and add this redirect address: `https://YOUR-ADDRESS/api/auth/callback/google`. Publish the consent screen so that anyone can sign in.
 4. In MongoDB Atlas, allow connections from Vercel.
-5. Put your own email in `ADMIN_EMAILS`.
-6. Use a Gemini key with billing turned on before other people use the app. Google's terms require the paid service for apps offered in the EEA, Switzerland and the UK, and do not allow apps likely to be used by people under 18.
+5. Put your own email in `ADMIN_EMAILS`. It must be the Google account you sign in with.
+6. Redeploy after adding or changing settings. Until the required ones are there, the welcome page lists what is missing.
+7. Use a Gemini key with billing turned on before other people use the app. Google's terms require the paid service for apps offered in the EEA, Switzerland and the UK, and do not allow apps likely to be used by people under 18.
 
 ## Checks
 

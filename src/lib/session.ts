@@ -7,6 +7,7 @@ import { AppError, ensureUser } from "./service";
 import type { User } from "./types";
 
 export const currentUser = cache(async (): Promise<User | null> => {
+  if (!process.env.NEXTAUTH_SECRET) return null;
   const session = await getServerSession(authOptions);
   return session?.user?.email ? ensureUser(session.user.email, session.user.name) : null;
 });

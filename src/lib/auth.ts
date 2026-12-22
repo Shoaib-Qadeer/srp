@@ -6,6 +6,12 @@ import GoogleProvider from "next-auth/providers/google";
 export const demoLogin = () => process.env.DEMO_LOGIN === "1" && !process.env.VERCEL;
 export const googleReady = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
+/** Names of the settings still needed before anyone can sign in. Never their values. */
+export function missingSettings(): string[] {
+  const needed = ["NEXTAUTH_SECRET", ...(demoLogin() ? [] : ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]), ...(process.env.VERCEL ? ["MONGODB_URI", "ADMIN_EMAILS"] : [])];
+  return needed.filter((name) => !process.env[name]?.trim());
+}
+
 export const authOptions: AuthOptions = {
   session: { strategy: "jwt", maxAge: 30 * 24 * 3600 },
   pages: { signIn: "/", error: "/" },
