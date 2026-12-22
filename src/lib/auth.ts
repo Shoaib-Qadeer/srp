@@ -1,0 +1,29 @@
+import type { AuthOptions } from "next-auth";
+import CredentialsProvider from "next-auth/providers/credentials";
+import GoogleProvider from "next-auth/providers/google";
+
+/** Local testing only. Never available on Vercel, whatever the setting says. */
+export const demoLogin = () => process.env.DEMO_LOGIN === "1" && !process.env.VERCEL;
+export const googleReady = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+
+export const authOptions: AuthOptions = {
+  session: { strategy: "jwt", maxAge: 30 * 24 * 3600 },
+  pages: { signIn: "/", error: "/" },
+  providers: [
+    ...(googleReady() ? [GoogleProvider({
+      clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+      authorization: { params: { prompt: "select_account" } },
+    })] : []),
+    ...(demoLogin() ? [CredentialsProvider({
+      id: "demo", name: "Demo", credentials: { name: {} },
+      authorize: async (c) => {
+        const name = c?.name?.trim().slice(0, 30);
+        return name ? { id: name, name, email: `${name.toLowerCase().replace(/[^a-z0-9]/g, "")}@demo.local` } : null;
+      },
+    })] : []),
+  ],
+  callbacks: {
+    signIn: ({ account, profile }) =>
+      account?.provider === "demo" ? demoLogin() : Boolean((profile as { email_verified?: boolean } | undefined)?.email_verified),
+  },
+};
