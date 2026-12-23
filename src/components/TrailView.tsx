@@ -1,72 +1,93 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useState } from "react";
 import * as act from "@/app/actions";
-import { kind, spice } from "@/lib/catalog";
+import { SPICES, kind, spice } from "@/lib/catalog";
 import type { trail } from "@/lib/service";
-import { makeTerritory, placePins, smooth } from "@/lib/territory";
-import { niceDate, Problem, SpiceRing } from "./bits";
-import { KindIcon } from "./icons";
-import { MapStage, MOODS } from "./MapStage";
-import { TerritoryArt } from "./scenery";
+import { MOODS } from "@/scene/SceneHost";
+import { useScene } from "@/scene/store";
+import { niceDate, Problem } from "./bits";
+import { Icon, KindIcon } from "./icons";
+import { Bloom, Mic, Orb, Panel, kindStyle } from "./kit";
+import { PracticeNote } from "./PracticeNote";
 import { useAction } from "./use-action";
 
 type Data = Awaited<ReturnType<typeof trail>>;
+const BUILT: Record<string, string> = { social: "Gathering table", physical: "Climbing tower", intellectual: "Observatory", character: "Lighthouse", emotional: "Garden", spiritual: "Standing stones" };
+const where = (s: Data["stops"][number]) => (s.status === "talking" || s.status === "review" ? `/activity/${s.activityId}/reflect` : `/reflection/${s.id}`);
 
 export function TrailView({ seed, name, data }: { seed: string; name: string; data: Data }) {
   const { busy, error, run } = useAction();
-  const land = useMemo(() => makeTerritory(seed), [seed]);
-  const pins = useMemo(() => placePins(land, data.stops.map((s) => ({ ...s, kindZone: kind(s.kind).zone }))), [land, data.stops]);
-  const path = useMemo(() => (pins.length ? smooth([{ x: land.camp.x, y: land.camp.y + 12 }, ...pins], false) : undefined), [pins, land]);
-  const next = data.open[0] ? { href: `/activity/${data.open[0].activityId}/reflect`, text: `Continue: ${data.open[0].title}` }
-    : data.waiting[0] ? { href: `/activity/${data.waiting[0].id}/reflect`, text: `Look back on: ${data.waiting[0].title}` } : null;
+  const grown = data.spices.filter((s) => s.count).map((s) => s.id);
+  useScene({
+    mode: "island", seed, mood: data.mood, trail: true, crew: 3, grown,
+    pins: data.stops.map((s) => ({ id: s.id, zone: kind(s.kind).zone, label: s.title, spices: s.spices, kind: s.kind, href: where(s), tone: s.status === "talking" || s.status === "review" ? "open" : undefined })),
+  }, [data, seed]);
+  const open = data.open[0];
+  const next = open ? { href: `/activity/${open.activityId}/reflect`, top: "Pick up where you stopped", title: open.title, kind: open.kind }
+    : data.waiting[0] ? { href: `/activity/${data.waiting[0].id}/reflect`, top: "Ready to look back on", title: data.waiting[0].title, kind: data.waiting[0].kind }
+      : { href: data.patrol ? "/patrol?add=1" : "/welcome", top: data.stops.length ? "Every reflection is done" : "Your trail starts here", title: data.patrol ? "Add your next adventure" : "Find a patrol", kind: "camp" };
 
   return (
-    <main>
-      <MapStage mood={data.mood} width={1200} height={900} focus={land.camp} label="Your trail map" art={<TerritoryArt land={land} trail={path} />}
-        overlay={<header className="map-ui map-title"><h1>{name}&apos;s trail</h1><p>{MOODS.find((m) => m.id === data.mood)!.about}</p></header>}>
-        {pins.map((p, i) => (
-          <Link key={p.id} className={`pin ${p.status === "talking" || p.status === "review" ? "open" : ""}`} style={{ left: p.x, top: p.y, animationDelay: `${i * 90}ms` }}
-            href={p.status === "talking" || p.status === "review" ? `/activity/${p.activityId}/reflect` : `/reflection/${p.id}`}>
-            <SpiceRing on={p.spices}><KindIcon kind={p.kind} /></SpiceRing><span className="pin-label">{p.title}</span>
-          </Link>
-        ))}
-      </MapStage>
-      <div className="page">
-        {next && <Link className="button big wide" href={next.href}>{next.text}</Link>}
-        {(data.inbox > 0 || data.news > 0) && (
-          <Link className="notice" href="/feedback">{data.news > 0 ? "Someone answered your question about what they noticed." : data.inbox === 1 ? "Someone asked what you noticed about them." : `${data.inbox} people asked what you noticed about them.`} <b>Open</b></Link>
-        )}
-        {data.due.map((d) => (
-          <section className="notice stack" key={d.id}>
-            <p>A month ago you planned: <b>{d.nextIf ? `If ${d.nextIf}, ` : ""}{d.nextThen}</b></p><p>Did it happen?</p>
-            <p className="row">{([["yes", "Yes"], ["partly", "Partly"], ["not_yet", "Not yet"]] as const).map(([v, l]) => <button key={v} className="chip" disabled={busy} onClick={() => run(() => act.answerCheckIn({ reflectionId: d.id, answer: v }))}>{l}</button>)}</p>
-          </section>
-        ))}
-        <Problem text={error} />
-        {data.stops.length === 0 && !next && (
-          <section className="empty"><h2>Your trail starts with one activity</h2><p>{data.patrol ? "Add something your patrol did, then look back on it." : "Join a patrol to begin."}</p><Link className="button" href={data.patrol ? "/patrol?add=1" : "/welcome"}>{data.patrol ? "Add an activity" : "Find my patrol"}</Link></section>
-        )}
-        {data.done > 0 && (
-          <section>
-            <h2>Where your reflections have touched</h2>
-            <ul className="compass">{data.spices.map((s) => <li key={s.id} className={s.count ? "" : "off"}><i style={{ background: spice(s.id).color }} /><b>{spice(s.id).label}</b><span>{s.count ? `in ${s.count} of ${data.done}` : "not yet"}</span></li>)}</ul>
-            <p className="fine">This is a record, not a score. Nothing here needs to be filled up.</p>
-          </section>
-        )}
-        {data.skills.length > 0 && (
-          <section>
-            <h2>What you have shown</h2>
-            <ul className="skills">{data.skills.map((s) => <li key={s.id}><details><summary><b>{s.label}</b><span>{s.quotes.length === 1 ? "1 example" : `${s.quotes.length} examples`}</span></summary><p>{s.means}</p>{s.quotes.map((q, i) => <blockquote key={i}>{q}</blockquote>)}</details></li>)}</ul>
-          </section>
-        )}
-        {data.stops.length > 0 && (
-          <section><h2>Every stop</h2>
-            <ul className="list">{[...data.stops].reverse().map((s) => <li key={s.id}><Link href={s.status === "talking" || s.status === "review" ? `/activity/${s.activityId}/reflect` : `/reflection/${s.id}`}><KindIcon kind={s.kind} /><span><b>{s.title}</b><small>{niceDate(s.date)} · {{ talking: "In progress", review: "Ready to read", private: "Private", shared: "Shared" }[s.status]}</small></span></Link></li>)}</ul>
-          </section>
-        )}
-      </div>
-    </main>
+    <Panel>
+      <header className="top"><div><h1>Hi {name.split(" ")[0]}</h1><p>{MOODS.find((m) => m.id === data.mood)!.about}</p></div></header>
+      {data.practice && <PracticeNote waiting={data.waitingToJoin} />}
+      <Link className="hero" href={next.href} style={kindStyle(next.kind)}><span className="hero-icon"><KindIcon kind={next.kind} size={44} /></span><span><small>{next.top}</small><b>{next.title}</b></span><Icon name="send" size={24} /></Link>
+      {data.waiting.length > (open ? 0 : 1) && <div className="strip">{data.waiting.slice(open ? 0 : 1).map((w) => <Link key={w.id} href={`/activity/${w.id}/reflect`} className="mini"><span style={kindStyle(w.kind)}><KindIcon kind={w.kind} size={20} /></span>{w.title}</Link>)}</div>}
+      {(data.inbox > 0 || data.news > 0) && <Link className="ping" href="/feedback"><Icon name="heart" /><span>{data.news > 0 ? "Someone noticed something about you" : "Someone would like to know what you noticed"}</span><Icon name="send" size={18} /></Link>}
+      {data.due.map((d) => (
+        <section className="card" key={d.id}><h2>Did it happen?</h2><p>A month ago you planned: <b>{d.nextIf ? `If ${d.nextIf}, ` : ""}{d.nextThen}</b></p>
+          <div className="row">{([["yes", "Yes"], ["partly", "Partly"], ["not_yet", "Not yet"]] as const).map(([v, l]) => <button key={v} className="chip" disabled={busy} onClick={() => run(() => act.answerCheckIn({ reflectionId: d.id, answer: v }))}>{l}</button>)}</div></section>
+      ))}
+      <Problem text={error} />
+      <SparkCard spark={data.spark} past={data.sparks} />
+      <section className="card">
+        <h2>What grew on your island</h2>
+        <div className="grow"><Bloom counts={data.spices} />
+          <ul>{SPICES.map((s) => { const n = data.spices.find((x) => x.id === s.id)!.count; return <li key={s.id} className={n ? "" : "off"}><i style={{ background: s.color }} /><span><b>{BUILT[s.id]}</b><small>{n ? `${s.label}, in ${n} of ${data.done}` : s.about}</small></span></li>; })}</ul></div>
+        <p className="fine">Each one appears when your own words first show that dimension. It is a record, not a score.</p>
+      </section>
+      {data.done > 0 && <Insight />}
+      {data.skills.length > 0 && (
+        <section><h2>In your own words</h2>
+          <div className="strip tall">{data.skills.map((s) => <article key={s.id} className="quote" style={{ "--c": spice(s.spicesOf[0]).color } as React.CSSProperties}><b>{s.label}</b><blockquote>{s.quotes[0]}</blockquote>{s.quotes.length > 1 && <small>and {s.quotes.length - 1} more</small>}</article>)}</div></section>
+      )}
+      {data.stops.length > 0 && (
+        <section><h2>Every stop</h2>
+          <ul className="list">{[...data.stops].reverse().map((s) => <li key={s.id}><Link href={where(s)}><span className="thumb" style={kindStyle(s.kind)}><KindIcon kind={s.kind} size={22} /></span><span><b>{s.title}</b><small>{niceDate(s.date)}</small></span><em className={s.status}>{{ talking: "In progress", review: "Read it", private: "Private", shared: "Shared" }[s.status]}</em></Link></li>)}</ul></section>
+      )}
+    </Panel>
+  );
+}
+
+function SparkCard({ spark, past }: { spark: Data["spark"]; past: Data["sparks"] }) {
+  const { busy, error, run, router } = useAction();
+  const [text, setText] = useState(spark.answer);
+  const [edit, setEdit] = useState(!spark.answer);
+  return (
+    <section className="card spark">
+      <small className="tag">One small question for today</small><h2>{spark.question}</h2>
+      {edit ? (
+        <form onSubmit={(e) => { e.preventDefault(); run(() => act.answerSpark(text), () => { setEdit(false); router.refresh(); }); }}>
+          <label className="sr" htmlFor="spark">Your answer</label>
+          <div className="inline"><input id="spark" value={text} onChange={(e) => setText(e.target.value)} maxLength={400} placeholder="A few words" /><Mic onText={(t) => setText((x) => `${x} ${t}`.trim())} /><button className="round go" disabled={busy || !text.trim()} aria-label="Save"><Icon name="check" /></button></div>
+          <Problem text={error} /></form>
+      ) : <p className="said">{text} <button className="link" onClick={() => setEdit(true)}>Change</button></p>}
+      {past.length > 0 && <details><summary>Earlier answers</summary>{past.map((p) => <p key={p.day}><small>{p.question}</small>{p.answer}</p>)}</details>}
+      <p className="fine">Only you can see this.</p>
+    </section>
+  );
+}
+
+function Insight() {
+  const { busy, error, run } = useAction();
+  const [seen, setSeen] = useState<{ noticed: string; question: string; ai: boolean } | null>(null);
+  return (
+    <section className="card insight">
+      {seen ? <><p className="noticed-line">{seen.noticed}</p><p><b>{seen.question}</b></p><p className="fine">{seen.ai ? "AI read your reflections for this. It can be wrong about you." : "Counted from your own reflections."}</p></>
+        : <button className="ask-orb" disabled={busy} onClick={() => run(act.trailInsight, setSeen)}><Orb busy={busy} /><span><b>What keeps coming back?</b><small>Look for a thread across your reflections</small></span></button>}
+      <Problem text={error} />
+    </section>
   );
 }

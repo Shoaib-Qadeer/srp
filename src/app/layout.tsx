@@ -1,9 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/bricolage-grotesque";
-import "@fontsource/atkinson-hyperlegible/400.css";
-import "@fontsource/atkinson-hyperlegible/700.css";
+import "@fontsource-variable/gabarito";
+import "@fontsource-variable/figtree";
 import "./globals.css";
-import "./map.css";
+import { SceneHost } from "@/scene/SceneHost";
 import { Nav } from "@/components/Nav";
 import { APP_LONG_NAME, APP_NAME } from "@/lib/config";
 import { canSeeMovement, isAdmin, waitingFor } from "@/lib/service";
@@ -14,14 +13,15 @@ export const metadata: Metadata = {
   description: "Look back on real activities, name what you learned, and see where your patrol makes a difference.",
   robots: { index: false },
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#16423C" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#12163a", viewportFit: "cover" };
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const u = await currentUser();
   return (
-    <html lang="en">
+    <html lang="en" data-mood="day" suppressHydrationWarning>
       <body>
-        {u?.adult && <Nav patterns={canSeeMovement(u)} admin={isAdmin(u)} asked={await waitingFor(u)} />}
+        <SceneHost />
+        {u?.adult && <Nav patterns={canSeeMovement(u)} admin={isAdmin(u)} asked={await waitingFor(u)} member={u.membership === "approved"} />}
         {children}
       </body>
     </html>

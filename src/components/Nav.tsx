@@ -5,26 +5,22 @@ import { usePathname } from "next/navigation";
 import { APP_NAME } from "@/lib/config";
 import { Icon } from "./icons";
 
-export function Nav({ patterns, admin, asked }: { patterns: boolean; admin: boolean; asked: number }) {
+export function Nav({ patterns, admin, asked, member }: { patterns: boolean; admin: boolean; asked: number; member: boolean }) {
   const path = usePathname();
   if (path === "/" || path === "/welcome" || path.endsWith("/reflect") || path.endsWith("/campfire")) return null;
-  const tabs = [
-    { href: "/trail", label: "My trail", icon: "trail" },
-    { href: "/patrol", label: "Patrol", icon: "patrol", also: "/activity" },
-    { href: "/world", label: "World", icon: "world" },
-    { href: "/feedback", label: "Noticed", icon: "people", count: asked },
-    { href: "/me", label: "Me", icon: "me" },
-  ];
+  const tab = (href: string, label: string, icon: string, also?: string, count?: number) => {
+    const on = path.startsWith(href) || Boolean(also && path.startsWith(also));
+    return <Link key={href} href={href} aria-current={on ? "page" : undefined}><Icon name={icon} /><span>{label}</span>{count ? <b className="count">{count}<span className="sr"> new</span></b> : null}</Link>;
+  };
   return (
-    <nav className="nav" aria-label="Main">
-      <Link href="/trail" className="brand">{APP_NAME}</Link>
-      <div className="tabs">
-        {tabs.map((t) => {
-          const on = path.startsWith(t.href) || Boolean(t.also && path.startsWith(t.also));
-          return <Link key={t.href} href={t.href} aria-current={on ? "page" : undefined}><Icon name={t.icon} /><span>{t.label}</span>{t.count ? <b className="count">{t.count}<span className="sr"> waiting</span></b> : null}</Link>;
-        })}
-      </div>
-      {(patterns || admin) && <div className="extra">{patterns && <Link href="/patterns">Patterns</Link>}{admin && <Link href="/admin">Admin</Link>}</div>}
+    <nav className="dock glass" aria-label="Main">
+      <Link href="/trail" className="logo" aria-label={`${APP_NAME} home`}><span>{APP_NAME}</span></Link>
+      {tab("/trail", "My trail", "trail", "/reflection")}
+      {tab("/patrol", "Patrol", "patrol", "/activity")}
+      {member && <Link href="/patrol?add=1" className="plus" aria-label="Add an adventure"><Icon name="plus" size={26} /></Link>}
+      {tab("/world", "World", "world")}
+      {tab("/feedback", "Kudos", "heart", undefined, asked)}
+      <span className="rest">{tab("/me", "Me", "me")}{patterns && tab("/patterns", "Patterns", "search")}{admin && tab("/admin", "Admin", "people")}</span>
     </nav>
   );
 }

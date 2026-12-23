@@ -48,3 +48,16 @@ export async function suggestWording(i: In<typeof s.suggestWording>) { return ru
 export async function answerPeer(i: In<typeof s.answerPeer>) { return run((u) => s.answerPeer(u, i)); }
 export async function declinePeer(id: string) { return run((u) => s.declinePeer(u, id)); }
 export async function deleteAccount(word: string) { return run((u) => s.deleteAccount(u, word)); }
+export async function startPractice() { return run((u) => s.startPractice(u)); }
+export async function cancelJoin() { return run((u) => s.cancelJoin(u)); }
+export async function react(i: In<typeof s.react>) { return run((u) => s.react(u, i)); }
+export async function giveKudos(i: In<typeof s.giveKudos>) { return run((u) => s.giveKudos(u, i)); }
+export async function answerSpark(text: string) { return run((u) => s.answerSpark(u, text)); }
+export async function addPlan(i: In<typeof s.addPlan>) { return run((u) => s.addPlan(u, i)); }
+export async function draftActivity(text: string) { return run((u) => s.draftActivity(u, text), false); }
+export async function writingHint(i: In<typeof s.writingHint>) { return run((u) => s.writingHint(u, i), false); }
+export async function ideas(wish: string) { return run((u) => s.ideas(u, wish), false); }
+export async function adaptStory(i: In<typeof s.adaptStory>) { return run((u) => s.adaptStory(u, i), false); }
+export async function askMap(i: In<typeof s.askMap>) { return run((u) => s.askMap(u, i), false); }
+export async function trailInsight() { return run((u) => s.trailInsight(u), false); }
+export async function outsideWords(i: In<typeof s.outsideWords>) { return run((u) => s.outsideWords(u, i), false); }

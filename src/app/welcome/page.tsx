@@ -10,5 +10,5 @@ export default async function Page() {
   const u = await currentUser();
   if (!u) redirect("/");
   if (u.adult && u.membership === "approved") redirect("/trail");
-  return <Welcome name={u.name} adult={u.adult} pending={u.membership === "pending"} guide={isGuide(u)} asked={u.wantsGuide} countries={world.countries.map((c) => c.name)} />;
+  return <Welcome name={u.name} adult={u.adult} pending={Boolean(u.wants) || u.membership === "pending"} guide={isGuide(u)} asked={u.wantsGuide} countries={world.countries.map((c) => c.name)} />;
 }

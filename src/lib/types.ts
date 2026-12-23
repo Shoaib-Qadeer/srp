@@ -1,5 +1,6 @@
 import type { KindId, SdgId, SkillId, SpiceId, StyleId } from "./catalog";
 
+export type Mood = "dawn" | "day" | "golden" | "campfire" | "aurora";
 export type Role = "scout" | "guide" | "manager";
 export type Membership = "none" | "pending" | "approved";
 
@@ -15,6 +16,12 @@ export interface User {
   managerCountry?: string | null;
   patrolId?: string | null;
   membership: Membership;
+  /** A real patrol this person has asked to join. */
+  wants?: string | null;
+  /** True while trying things out in a private practice patrol. */
+  practice?: boolean;
+  /** A made-up member of a practice patrol. Never a real person. */
+  sample?: boolean;
   questionStyle: StyleId;
   useEarlier: boolean;
   ageBand?: string | null;
@@ -28,6 +35,7 @@ export interface Patrol {
   emblem: string;
   guideId: string | null;
   code: string;
+  practice?: boolean;
   createdAt: string;
 }
 
@@ -47,6 +55,8 @@ export interface Activity {
   outcome: string;
   sdgs: SdgLink[];
   published: boolean;
+  planned?: boolean;
+  steps?: string[];
   createdBy: string | null;
   createdAt: string;
 }
@@ -120,6 +130,8 @@ export interface Feedback {
   status: "asked" | "answered" | "declined";
   answer: string;
   seen: boolean;
+  /** Given without being asked. */
+  kudos?: boolean;
   createdAt: string;
   answeredAt?: string | null;
 }
@@ -129,4 +141,29 @@ export interface Usage {
   userId: string;
   day: string;
   count: number;
+}
+
+export const REACTIONS = [
+  { id: "inspired", label: "Inspired us", icon: "✨" },
+  { id: "try", label: "We want to try this", icon: "🧭" },
+  { id: "learned", label: "We learned something", icon: "💡" },
+  { id: "thanks", label: "Thank you", icon: "💛" },
+] as const;
+export type ReactionId = (typeof REACTIONS)[number]["id"];
+
+export interface Reaction {
+  _id: string;
+  activityId: string;
+  patrolId: string;
+  userId: string;
+  kind: ReactionId;
+}
+
+/** One small question a day, only for the person who answers it. */
+export interface Spark {
+  _id: string;
+  userId: string;
+  day: string;
+  question: string;
+  answer: string;
 }

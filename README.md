@@ -8,9 +8,13 @@ This first version is for people aged 18 and over.
 
 | Level | What people can do |
 | --- | --- |
-| Scout | Reflect one question at a time, review the result before sharing it, and see it on a personal trail map |
-| Patrol | Add activities, share facts, ask "What did you see me doing differently?", and talk things over with screen-free cards |
-| World | Explore what other patrols chose to publish, filtered by SDG or SPICES dimension |
+| Scout | Reflect one question at a time by the campfire, answer a small daily question, watch their own island grow, and turn a reflection into words for a CV or interview |
+| Patrol | Tell an adventure in one sentence and let it be sorted into fields, find and plan the next one, pin memories, send kudos, react, replay the patrol's story, and talk things over with a phone in the middle |
+| World | Turn a 3D globe, ask how others handled a problem, and turn someone else's adventure into a plan |
+
+**Practice patrol.** Anyone who has confirmed they are 18 can try everything at once with made-up teammates, marked "(sample)". Practice data never reaches the world map, the patterns or the admin page. The globe also shows made-up camps, marked "Example", which can be switched off.
+
+**Help while typing.** Every longer text box shows what is already clear and what is missing. That part runs in the browser. With a Gemini key, a short hint follows after a pause, which means that typed text is sent to Google before the person presses send. The 18+ screen says so. Voice input uses the browser's own speech service, which may send audio to the browser's maker.
 
 Guides approve members and read shared final reflections. Managers see patterns for groups of five or more. The administrator approves guides.
 
@@ -75,4 +79,6 @@ npm run build
 - Skill wording is close to ESCO, but it is not an official mapping yet.
 - Without AI, skills and goals are found with English keywords only.
 - The distress and cruelty checks are simple word lists plus the AI's judgment. They will miss things, so human safeguarding is still needed.
+- The islands and the globe are drawn live with three.js. On a slow device the glass turns solid; without WebGL a plain sky is shown.
+- Practice patrols use AI only for guides, administrators and the email domains in `AI_TRUSTED_DOMAINS`, so strangers cannot use up the Gemini budget.
 - The world map is drawn from Natural Earth data, which is in the public domain. Run `npm run world` to rebuild it.

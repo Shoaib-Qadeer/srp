@@ -19,7 +19,7 @@ export const SDGS = [
   { id: 6, label: "Clean water and sanitation", color: "#1597B0", words: ["clean water", "drinking water", "sanitation", "hygiene", "well water"] },
   { id: 7, label: "Affordable and clean energy", color: "#C99A00", words: ["solar", "energy", "electricity", "renewable"] },
   { id: 8, label: "Decent work and economic growth", color: "#A21942", words: ["jobs", "employment", "small business", "fair trade"] },
-  { id: 9, label: "Industry, innovation and infrastructure", color: "#FD6925", words: ["prototype", "invent", "engineer", "repair", "infrastructure"] },
+  { id: 9, label: "Industry, innovation and infrastructure", color: "#FD6925", words: ["prototype", "invent", "engineer", "infrastructure"] },
   { id: 10, label: "Reduced inequalities", color: "#DD1367", words: ["refugee", "disab", "inclusion", "included", "wheelchair", "elderly", "older resident"] },
   { id: 11, label: "Sustainable cities and communities", color: "#D97F0E", words: ["neighborhood", "neighbourhood", "community"] },
   { id: 12, label: "Responsible consumption and production", color: "#A37B1E", words: ["recycl", "reuse", "plastic", "waste", "litter", "compost", "trash"] },

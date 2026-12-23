@@ -5,6 +5,7 @@ import * as act from "@/app/actions";
 import { sdg, skillById } from "@/lib/catalog";
 import type { FinalReflection } from "@/lib/types";
 import { Problem, SpiceTags } from "./bits";
+import { burst } from "./kit";
 import { useAction } from "./use-action";
 
 const FIELDS = [
@@ -22,7 +23,7 @@ export function FinalForm({ id, final, shared, withPatrol, ai, done }: { id: str
   const [patrol, setPatrol] = useState(withPatrol);
   const save = (share: boolean) => run(
     () => act.saveFinal({ reflectionId: id, share, withPatrol: patrol, title: f.title, moment: f.moment, growth: f.growth, meaning: f.meaning, outside: f.outside, nextIf: f.nextIf, nextThen: f.nextThen }),
-    () => { done?.(); router.push(`/reflection/${id}`); router.refresh(); },
+    () => { if (share) burst(); done?.(); router.push(`/reflection/${id}`); router.refresh(); },
   );
   return (
     <form className="final" onSubmit={(e) => { e.preventDefault(); save(true); }}>
@@ -37,7 +38,7 @@ export function FinalForm({ id, final, shared, withPatrol, ai, done }: { id: str
       <label className="check"><input type="checkbox" checked={patrol} onChange={(e) => setPatrol(e.target.checked)} /><span>Let my patrol read this too</span></label>
       <Problem text={error} />
       <button className="button big wide" disabled={busy}>{shared ? "Share with my guide" : "Save and share with my guide"}</button>
-      <button type="button" className="button quiet wide" disabled={busy} onClick={() => save(false)}>Keep it private</button>
+      <button type="button" className="button glassy wide" disabled={busy} onClick={() => save(false)}>Keep it private</button>
       <p className="fine">The conversation itself is never shared, whichever you choose.</p>
     </form>
   );

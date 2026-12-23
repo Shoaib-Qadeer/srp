@@ -9,5 +9,5 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { id } = await params;
   const setup = await orNotFound(reflectionSetup(u, id));
   const open = (await trail(u)).open.find((r) => r.activityId === id);
-  return <ReflectPage activityId={id} setup={setup} current={open ? await openReflection(u, open.id) : null} />;
+  return <ReflectPage activityId={id} setup={setup} seed={u.patrolId!} current={open ? await openReflection(u, open.id) : null} />;
 }

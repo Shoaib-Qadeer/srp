@@ -26,12 +26,14 @@ const UNIQUE: Record<string, string[][]> = {
   patrols: [["code"]],
 };
 const INDEXES: Record<string, string[]> = {
-  users: ["patrolId"],
+  users: ["patrolId", "wants"],
   activities: ["patrolId", "published"],
   facts: ["activityId", "userId"],
   reflections: ["userId", "activityId", "patrolId"],
   feedback: ["askerId", "responderId"],
   usage: ["userId"],
+  reactions: ["activityId", "userId", "patrolId"],
+  sparks: ["userId"],
 };
 
 function matches(doc: Record<string, unknown>, filter: Filter): boolean {
@@ -160,7 +162,7 @@ export function collection<T extends Doc>(name: string): Collection<T> {
 
 /** Tests only. */
 export async function clearStore() {
-  for (const name of ["users", "patrols", "activities", "facts", "reflections", "feedback", "usage"]) {
+  for (const name of ["users", "patrols", "activities", "facts", "reflections", "feedback", "usage", "reactions", "sparks"]) {
     await collection(name).remove({});
   }
 }

@@ -1,12 +1,15 @@
 import "server-only";
 import { getServerSession } from "next-auth";
 import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
 import { cache } from "react";
 import { authOptions } from "./auth";
 import { AppError, ensureUser } from "./service";
 import type { User } from "./types";
 
 export const currentUser = cache(async (): Promise<User | null> => {
+  // Without this, a build made before the secret is set freezes pages as "signed out".
+  await connection();
   if (!process.env.NEXTAUTH_SECRET) return null;
   const session = await getServerSession(authOptions);
   return session?.user?.email ? ensureUser(session.user.email, session.user.name) : null;

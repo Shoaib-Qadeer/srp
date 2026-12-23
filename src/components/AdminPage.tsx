@@ -3,17 +3,20 @@
 import { useState } from "react";
 import * as act from "@/app/actions";
 import type { adminView } from "@/lib/service";
+import { useScene } from "@/scene/store";
 import { Problem } from "./bits";
+import { Panel } from "./kit";
 import { useAction } from "./use-action";
 
 type Data = Awaited<ReturnType<typeof adminView>>;
 
 export function AdminPage({ data, countries }: { data: Data; countries: string[] }) {
   const { busy, error, run } = useAction();
+  useScene({ mode: "island", seed: "admin", mood: "day", crew: 4, grown: [], pins: [] }, []);
   const [find, setFind] = useState("");
   const people = data.people.filter((p) => `${p.name} ${p.email}`.toLowerCase().includes(find.toLowerCase())).slice(0, 40);
   return (
-    <main className="page">
+    <Panel size="wide">
       <h1>Admin</h1><p>{data.counts.people} people, {data.counts.patrols} patrols. Reflections and conversations are not visible here.</p>
       <Problem text={error} />
       <section><h2>Guide requests</h2>
@@ -27,7 +30,7 @@ export function AdminPage({ data, countries }: { data: Data; countries: string[]
         <label className="field"><span>Find by name or email</span><input value={find} onChange={(e) => setFind(e.target.value)} /></label>
         <ul className="people">{people.map((p) => <Person key={`${p.id}${p.role}${p.country}`} p={p} countries={countries} busy={busy} save={(role, country) => run(() => act.setRole({ userId: p.id, role, country }))} />)}</ul>
       </section>
-    </main>
+    </Panel>
   );
 }
 

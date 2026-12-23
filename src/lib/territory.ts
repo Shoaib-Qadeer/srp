@@ -41,6 +41,10 @@ export interface Territory {
   fields: { x: number; y: number; r: number }[];
   items: Item[];
   camp: Point;
+  riverPoints: Point[];
+  /** Height of the ground, in scene units. Below zero is under water. */
+  height(x: number, y: number): number;
+  depth(x: number, y: number): number;
   place(zone: Zone, n: number): Point;
 }
 
@@ -72,7 +76,8 @@ export function makeTerritory(seed: string): Territory {
   const lake = blob(centers.water, 100, 62);
   const m = centers.mountain;
   const w = centers.water;
-  const river = smooth([{ x: m.x + 20 * flip, y: m.y + 40 }, { x: m.x + 105 * flip, y: m.y + 105 }, { x: w.x - 95 * flip, y: w.y - 75 }, { x: w.x - 50 * flip, y: w.y - 25 }], false);
+  const riverPoints = [{ x: m.x + 20 * flip, y: m.y + 40 }, { x: m.x + 105 * flip, y: m.y + 105 }, { x: w.x - 95 * flip, y: w.y - 75 }, { x: w.x - 50 * flip, y: w.y - 25 }];
+  const river = smooth(riverPoints, false);
 
   const items: Item[] = [];
   const free = (x: number, y: number, gap: number) =>
@@ -104,7 +109,27 @@ export function makeTerritory(seed: string): Territory {
     const k = Math.sqrt((i + 0.6) / 9);
     return { x: Math.cos(a) * 78 * k, y: Math.sin(a) * 50 * k };
   });
+  const peaks = items.filter((i) => i.t === "peak");
+  const ease = (a: number, b: number, v: number) => {
+    const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const height = (x: number, y: number) => {
+    const d = depth(x, y);
+    let h = -0.75 * ease(0.985, 1.2, d) + 0.17 * (1 - ease(0.86, 1, d)) + 0.2 * (1 - ease(0.25, 0.88, d));
+    if (d < 0.95) h += (Math.sin(x * 0.021 + p[1]) * Math.cos(y * 0.027 + p[2])) * 0.05;
+    let mountain = 0;
+    for (const k of peaks) {
+      const t = 1 - Math.hypot(x - k.x, (y - k.y) * 1.15) / (78 * k.s);
+      if (t > 0) mountain = Math.max(mountain, k.s * 1.35 * t ** 1.25);
+    }
+    h += mountain;
+    const e = ((x - w.x) / 112) ** 2 + ((y - w.y) / 76) ** 2;
+    if (e < 1.25) h = -0.22 + (h + 0.22) * ease(0.62, 1.25, e);
+    return h;
+  };
   return {
+    height, depth, riverPoints,
     coast: smooth(ring(1), true), meadow: smooth(ring(0.87), true), lake, river, items, camp,
     fields: [0, 1, 2].map((i) => ({ x: centers.field.x + (i - 1) * 62, y: centers.field.y + (i % 2) * 24, r: 24 + rnd() * 10 })),
     place(zone, n) {
