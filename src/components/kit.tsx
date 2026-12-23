@@ -11,7 +11,10 @@ import { Icon } from "./icons";
 export function Panel({ size = "side", children, className = "" }: { size?: "side" | "wide" | "center"; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLElement>(null);
   // The panel starts halfway down on a phone, so a new page would otherwise keep the old scroll position.
-  useEffect(() => { window.scrollTo(0, 0); }, []);
+  useEffect(() => {
+    const spot = location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null;
+    if (spot) spot.scrollIntoView({ block: "center" }); else window.scrollTo(0, 0);
+  }, []);
   useEffect(() => {
     const measure = () => {
       const wide = innerWidth >= 1000;

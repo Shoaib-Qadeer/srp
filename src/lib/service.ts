@@ -1,14 +1,15 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { guessKind } from "./live";
-import { AGE_BANDS, EMBLEMS, KINDS, SKILLS, SPICES, STYLES, kind, spicesFromSkills, type KindId, type SdgId, type SpiceId, type StyleId } from "./catalog";
+import { AGE_BANDS, EMBLEMS, KINDS, SDGS, SKILLS, SPICES, STYLES, kind, spicesFromSkills, type KindId, type SdgId, type SpiceId, type StyleId } from "./catalog";
 import { MAX_MESSAGE, MIN_GROUP } from "./config";
 import { activityText, checkSdgs, checkSkills, findSdgs, plainFinal, scoutText, soundsCruel, soundsDistressed } from "./evidence";
 import * as ai from "./gemini";
 import { SOLO_QUESTIONS, card, soloUnlocked, stepsFor, supportFor } from "./steps";
 import { DuplicateError, collection } from "./store";
 import { IDEAS, SPARKS } from "@/data/ideas";
+import { findNotes } from "@/data/science";
 import { practiceContent } from "./practice";
-import { REACTIONS, type Activity, type Fact, type Feedback, type FinalReflection, type Mood, type Patrol, type Reaction, type Reflection, type Spark, type Usage, type User } from "./types";
+import { REACTIONS, type Activity, type Adventure, type Fact, type Feedback, type FinalReflection, type Mood, type Patrol, type Reaction, type Reflection, type ScoutGroup, type Settings, type Spark, type Usage, type User, type Worked } from "./types";
 import world from "@/data/world.json";
 
 /** An error whose message is safe and useful to show. */
@@ -23,6 +24,9 @@ const feedback = () => collection<Feedback>("feedback");
 const usage = () => collection<Usage>("usage");
 const reactions = () => collection<Reaction>("reactions");
 const sparks = () => collection<Spark>("sparks");
+const groups = () => collection<ScoutGroup>("groups");
+const adventures = () => collection<Adventure>("adventures");
+const settings = () => collection<Settings>("settings");
 
 const now = () => new Date().toISOString();
 const countryNames = new Set(world.countries.map((c) => c.name));
@@ -45,14 +49,14 @@ export const isAdmin = (u: User) =>
 export const isGuide = (u: User) => u.role === "guide" || isAdmin(u);
 export const canSeeMovement = (u: User) => u.role === "manager" || isAdmin(u);
 const inPatrol = (u: User, patrolId: string) => u.membership === "approved" && u.patrolId === patrolId;
-const leads = (u: User, p: Patrol) => (isGuide(u) || p.practice === true) && p.guideId === u._id && inPatrol(u, p._id);
+const leads = (u: User, p: Patrol) => p.guideId === u._id && inPatrol(u, p._id);
 
 function requireAdult(u: User) {
   if (!u.adult) throw new AppError("Please confirm that you are 18 or over first.");
 }
 function requireMember(u: User): string {
   requireAdult(u);
-  if (u.membership !== "approved" || !u.patrolId) throw new AppError("You need to be an approved member of a patrol.");
+  if (u.membership !== "approved" || !u.patrolId) throw new AppError("You need to be a member of a patrol.");
   return u.patrolId;
 }
 function requireAdmin(u: User) {
@@ -88,43 +92,120 @@ export async function savePreferences(u: User, input: { name: string; questionSt
   await users().update({ _id: u._id }, { name: text(input.name, "Your name", 60, 1), questionStyle: style.id, useEarlier: input.useEarlier === true, ageBand: band });
 }
 
-export async function askToGuide(u: User, note: string) {
-  requireAdult(u);
-  if (isGuide(u)) throw new AppError("You are already a guide.");
-  await users().update({ _id: u._id }, { wantsGuide: true, guideNote: text(note, "Your message", 400, 10) });
-}
-
 const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const newCode = () => Array.from({ length: 7 }, () => LETTERS[randomInt(LETTERS.length)]).join("");
 
-export async function createPatrol(u: User, input: { name: string; country: string; emblem: string }) {
-  requireAdult(u);
-  if (!isGuide(u)) throw new AppError("Your guide request needs approval first.");
-  if (u.patrolId && !u.practice) throw new AppError("You already belong to a patrol.");
+/* ---------- Scout groups, patrols and joining ---------- */
+
+const plainKey = (t: string) => t.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Finds the group, or adds it. Spelling, accents and capitals do not create a second one. */
+async function groupFor(input: { group: string; city: string; country: string }): Promise<ScoutGroup> {
   if (!countryNames.has(input.country)) throw new AppError("Choose a country from the list.");
+  const name = text(input.group, "Your Scout group", 80, 2);
+  const city = text(input.city, "Your city", 60, 2);
+  const cityKey = `${input.country}|${plainKey(city)}`;
+  const key = `${cityKey}|${plainKey(name)}`;
+  if (key.endsWith("|") || cityKey.endsWith("|")) throw new AppError("Please write the names of your city and Scout group.");
+  const known = await groups().findOne({ key });
+  if (known) return known;
+  const group: ScoutGroup = { _id: randomUUID(), name, city, country: input.country, key, cityKey, createdAt: now() };
+  try {
+    await groups().insert(group);
+    return group;
+  } catch (error) {
+    if (error instanceof DuplicateError) return (await groups().findOne({ key }))!;
+    throw error;
+  }
+}
+
+/** Names of known groups, so that people pick theirs instead of adding it twice. */
+export async function knownGroups() {
+  // Only groups with an approved patrol, so an unchecked name is never shown to others.
+  const used = new Set((await patrols().find({ practice: { $ne: true } })).filter((p) => p.status !== "waiting").map((p) => p.groupId));
+  return (await groups().find({}, { sort: { name: 1 }, limit: 2000 })).filter((g) => used.has(g._id)).map((g) => ({ name: g.name, city: g.city, country: g.country }));
+}
+
+export async function approvalNeeded() {
+  return (await settings().findOne({ _id: "app" }))?.approvePatrols ?? true;
+}
+
+/** Anyone over 18 can sign up a patrol, and leads it. */
+export async function createPatrol(u: User, input: { name: string; country: string; city: string; group: string; emblem: string; note?: string }) {
+  requireAdult(u);
+  if (u.patrolId && !u.practice) throw new AppError("You already belong to a patrol.");
+  const tries = await usage().increment(`patrol:${u._id}:${now().slice(0, 10)}`, "count", { userId: u._id, day: now().slice(0, 10) });
+  if (tries > 5) throw new AppError("You signed up several patrols today. Please try again tomorrow.");
+  const name = text(input.name, "The patrol name", 50, 2);
+  const note = text(input.note ?? "", "Your message", 300);
+  const waiting = !isAdmin(u) && (await approvalNeeded());
+  const group = await groupFor(input);
   const patrol: Patrol = {
-    _id: randomUUID(), name: text(input.name, "The patrol name", 50, 2), country: input.country,
+    _id: randomUUID(), name, country: group.country, groupId: group._id, note, status: waiting ? "waiting" : "active",
     emblem: (EMBLEMS as readonly string[]).includes(input.emblem) ? input.emblem : EMBLEMS[0],
     guideId: u._id, code: newCode(), createdAt: now(),
   };
-  await endPractice(u);
+  await dropRequest(u);
+  if (!waiting) await endPractice(u);
   await patrols().insert(patrol);
-  await users().update({ _id: u._id }, { patrolId: patrol._id, membership: "approved", wants: null });
-  return patrol._id;
+  await users().update({ _id: u._id }, waiting ? { wants: patrol._id, notice: null } : { patrolId: patrol._id, membership: "approved", wants: null, notice: null });
+  return { waiting };
 }
 
+/** Takes back whatever this person was waiting for. */
+async function dropRequest(u: User) {
+  if (u.wants) await patrols().remove({ _id: u.wants, guideId: u._id, status: "waiting" });
+}
+
+export async function myRequest(u: User) {
+  const p = u.wants ? await patrols().findOne({ _id: u.wants }) : null;
+  return p ? { patrol: p.name, mine: p.status === "waiting" && p.guideId === u._id } : null;
+}
+
+/** A patrol's code lets a person in straight away. */
 export async function joinPatrol(u: User, code: string) {
   requireAdult(u);
   if (u.membership === "approved" && !u.practice) throw new AppError("You already belong to a patrol.");
   const tries = await usage().increment(`join:${u._id}:${now().slice(0, 13)}`, "count", { userId: u._id, day: now().slice(0, 10) });
-  if (tries > 10) throw new AppError("Too many tries. Please wait an hour and check the code with your guide.");
+  if (tries > 10) throw new AppError("Too many tries. Please wait an hour and check the code with your patrol leader.");
   const patrol = await patrols().findOne({ code: text(code, "The code", 20, 1).toUpperCase().replace(/[^A-Z0-9]/g, "") });
-  if (!patrol || patrol.practice) throw new AppError("No patrol has that code. Check it with your guide.");
-  await users().update({ _id: u._id }, { wants: patrol._id });
+  if (!patrol || patrol.practice || patrol.status === "waiting") throw new AppError("No patrol has that code. Check it with your patrol leader.");
+  await dropRequest(u);
+  await endPractice(u);
+  await users().update({ _id: u._id }, { patrolId: patrol._id, membership: "approved", wants: null, notice: null });
+  return patrol.name;
 }
 
 export async function cancelJoin(u: User) {
+  await dropRequest(u);
   await users().update({ _id: u._id }, u.membership === "pending" ? { wants: null, patrolId: null, membership: "none" } : { wants: null });
+}
+
+async function ledPatrol(u: User): Promise<Patrol> {
+  const patrol = u.patrolId ? await patrols().findOne({ _id: u.patrolId }) : null;
+  if (!patrol || !leads(u, patrol)) throw new AppError("Only the patrol leader can do this.");
+  return patrol;
+}
+
+export async function renewCode(u: User) {
+  const p = await ledPatrol(u);
+  if (!p.practice) await patrols().update({ _id: p._id }, { code: newCode() });
+}
+
+export async function handOver(u: User, userId: string) {
+  const p = await ledPatrol(u);
+  if (p.practice) throw new AppError("Teammates here are made up, so they cannot lead.");
+  const next = await users().findOne({ _id: id(userId) });
+  if (!next || !inPatrol(next, p._id)) throw new AppError("Choose someone from your patrol.");
+  await patrols().update({ _id: p._id }, { guideId: next._id });
+}
+
+/** For patrols that signed up before Scout groups existed, or typed the wrong one. */
+export async function setPatrolGroup(u: User, input: { group: string; city: string; country: string }) {
+  const p = await ledPatrol(u);
+  if (p.practice) throw new AppError("A practice patrol has no Scout group.");
+  const g = await groupFor(input);
+  await patrols().update({ _id: p._id }, { groupId: g._id, country: g.country });
 }
 
 /** A private patrol with made-up members, so anyone can try everything before joining a real one. */
@@ -136,7 +217,7 @@ export async function startPractice(u: User) {
   const wants = u.membership === "pending" ? u.patrolId : u.wants;
   await patrols().insert({ ...kit.patrol, code: `PRACTICE-${kit.patrol._id}` });
   await Promise.all([
-    ...kit.users.map((x) => users().insert(x)), ...kit.activities.map((x) => activities().insert(x)), ...kit.facts.map((x) => facts().insert(x)),
+    ...kit.users.map((x) => users().insert(x)), ...kit.activities.map((x) => activities().insert(x)), ...kit.facts.map((x) => facts().insert(x)), ...kit.adventures.map((x) => adventures().insert(x)),
     ...kit.reflections.map((x) => reflections().insert(x)), ...kit.feedback.map((x) => feedback().insert(x)),
   ]);
   await users().update({ _id: u._id }, { patrolId: kit.patrol._id, membership: "approved", practice: true, wants: wants ?? null });
@@ -146,7 +227,7 @@ export async function startPractice(u: User) {
 export async function endPractice(u: User) {
   if (!u.practice || !u.patrolId) return;
   const patrolId = u.patrolId;
-  await Promise.all([activities(), facts(), reflections(), feedback(), reactions()].map((c) => c.remove({ patrolId })));
+  await Promise.all([activities(), adventures(), facts(), reflections(), feedback(), reactions()].map((c) => c.remove({ patrolId })));
   await users().remove({ patrolId, sample: true });
   await patrols().remove({ _id: patrolId, practice: true });
   await users().update({ _id: u._id }, { patrolId: null, membership: "none", practice: false });
@@ -160,8 +241,7 @@ export async function leavePatrol(u: User) {
 }
 
 export async function decideMember(u: User, input: { userId: string; approve: boolean }) {
-  const patrol = u.patrolId ? await patrols().findOne({ _id: u.patrolId }) : null;
-  if (!patrol || !leads(u, patrol)) throw new AppError("Only the patrol's guide can do this.");
+  const patrol = await ledPatrol(u);
   if (input.userId === u._id) throw new AppError("You cannot change your own membership here.");
   const other = await users().findOne({ _id: id(input.userId) });
   if (!other || other.sample) return;
@@ -170,22 +250,57 @@ export async function decideMember(u: User, input: { userId: string; approve: bo
     await endPractice(other);
     await users().update({ _id: other._id }, { patrolId: patrol._id, membership: "approved", wants: null });
   } else if (!input.approve && waiting) await cancelJoin(other);
-  else if (!input.approve && other.patrolId === patrol._id) await users().update({ _id: other._id }, { patrolId: null, membership: "none" });
+  else if (!input.approve && other.patrolId === patrol._id) {
+    await users().update({ _id: other._id }, { patrolId: null, membership: "none" });
+    // The old code would let them straight back in.
+    await patrols().update({ _id: patrol._id }, { code: newCode() });
+  }
 }
 
 /* ---------- Administration ---------- */
 
 export async function adminView(u: User) {
   requireAdmin(u);
-  const [everyone, all] = await Promise.all([users().find({ sample: { $ne: true } }, { sort: { createdAt: -1 }, limit: 500 }), patrols().find({ practice: { $ne: true } })]);
-  const slim = (x: User) => ({ id: x._id, name: x.name, email: x.email, role: x.role, note: x.guideNote ?? "", country: x.managerCountry ?? "" });
+  const [everyone, every, sites, acts, approve] = await Promise.all([
+    users().find({ sample: { $ne: true } }, { sort: { createdAt: -1 }, limit: 1000 }), patrols().find({ practice: { $ne: true } }, { sort: { createdAt: -1 } }), groups().find(), activities().find({ planned: { $ne: true } }), approvalNeeded(),
+  ]);
+  const all = every.filter((p) => p.status !== "waiting");
+  const real = new Set(all.map((p) => p._id));
+  const mine = acts.filter((a) => real.has(a.patrolId));
+  const site = (p: Patrol) => { const g = sites.find((x) => x._id === p.groupId); return g ? `${g.name}, ${g.city}, ${g.country}` : p.country; };
+  const slim = (x: User) => ({ id: x._id, name: x.name, email: x.email, role: x.role, country: x.managerCountry ?? "" });
   return {
-    requests: everyone.filter((x) => x.wantsGuide && x.role === "scout").map(slim),
+    approve,
+    waiting: every.filter((p) => p.status === "waiting").map((p) => { const by = everyone.find((x) => x._id === p.guideId); return { id: p._id, name: p.name, emblem: p.emblem, group: site(p), note: p.note ?? "", by: by?.name ?? "Unknown", email: by?.email ?? "" }; }),
     people: everyone.map(slim),
-    freeGuides: everyone.filter((x) => isGuide(x) && (!x.patrolId || x.practice)).map(slim),
-    unguided: all.filter((p) => !p.guideId).map((p) => ({ id: p._id, name: p.name, country: p.country })),
-    counts: { people: everyone.length, patrols: all.length },
+    unled: all.filter((p) => !p.guideId).map((p) => ({ id: p._id, name: p.name, group: site(p), members: everyone.filter((x) => inPatrol(x, p._id)).map((x) => ({ id: x._id, name: x.name })) })),
+    groups: sites.map((g) => { const own = all.filter((p) => p.groupId === g._id); return { id: g._id, name: g.name, city: g.city, country: g.country, patrols: own.map((p) => p.name), tally: tally(mine.filter((a) => own.some((p) => p._id === a.patrolId))) }; }).filter((g) => g.patrols.length),
+    tried: whatWorked(mine), tally: tally(mine),
+    counts: { people: everyone.length, patrols: all.length, activities: mine.length },
   };
+}
+
+export async function setApproval(u: User, on: boolean) {
+  requireAdmin(u);
+  const set = { approvePatrols: on === true };
+  if (await settings().update({ _id: "app" }, set)) return;
+  try { await settings().insert({ _id: "app", ...set }); } catch (error) { if (!(error instanceof DuplicateError)) throw error; await settings().update({ _id: "app" }, set); }
+}
+
+export async function decidePatrol(u: User, input: { patrolId: string; approve: boolean }) {
+  requireAdmin(u);
+  const p = await patrols().findOne({ _id: id(input.patrolId), status: "waiting" });
+  if (!p) throw new AppError("This patrol is no longer waiting.");
+  const leader = p.guideId ? await users().findOne({ _id: p.guideId }) : null;
+  if (!leader || !input.approve) {
+    await patrols().remove({ _id: p._id, status: "waiting" });
+    if (leader) await users().update({ _id: leader._id, wants: p._id }, { wants: null, notice: `The sign-up for ${p.name} was not approved. If that looks like a mistake, sign up again and add a message.` });
+    if (!leader) throw new AppError("The person who signed up no longer has an account.");
+    return;
+  }
+  if (!(await patrols().update({ _id: p._id, status: "waiting" }, { status: "active" }))) return;
+  await endPractice(leader);
+  await users().update({ _id: leader._id }, { patrolId: p._id, membership: "approved", wants: null, notice: null });
 }
 
 export async function setRole(u: User, input: { userId: string; role: string; country?: string }) {
@@ -196,18 +311,15 @@ export async function setRole(u: User, input: { userId: string; role: string; co
   if (country && !countryNames.has(country)) throw new AppError("Choose a country from the list.");
   const target = await users().findOne({ _id: id(input.userId) });
   if (!target) throw new AppError("That person no longer has an account.");
-  if (role !== "guide" && !isAdmin(target)) await patrols().update({ guideId: target._id }, { guideId: null });
   await users().update({ _id: target._id }, { role, wantsGuide: false, managerCountry: country });
 }
 
+/** For a patrol whose leader left. */
 export async function assignGuide(u: User, input: { patrolId: string; userId: string }) {
   requireAdmin(u);
-  const guide = await users().findOne({ _id: id(input.userId) });
-  if (!guide || !isGuide(guide) || (guide.patrolId && !guide.practice)) throw new AppError("Choose a guide who has no patrol.");
-  const done = await patrols().update({ _id: id(input.patrolId), guideId: null }, { guideId: guide._id });
-  if (!done) throw new AppError("That patrol already has a guide.");
-  await endPractice(guide);
-  await users().update({ _id: guide._id }, { patrolId: input.patrolId, membership: "approved" });
+  const next = await users().findOne({ _id: id(input.userId) });
+  if (!next || !inPatrol(next, input.patrolId)) throw new AppError("Choose someone from this patrol.");
+  if (!(await patrols().update({ _id: id(input.patrolId), guideId: null }, { guideId: next._id }))) throw new AppError("That patrol already has a leader.");
 }
 
 /* ---------- Impact: worked out from what was shared, never typed in ---------- */
@@ -232,11 +344,114 @@ function impactOf(acts: Activity[], shared: Reflection[]): Impact {
   };
 }
 
+export type Tally = Record<Worked, number>;
+const tally = (acts: Activity[]): Tally => ({ yes: 0, partly: 0, no: 0, ...Object.fromEntries((["yes", "partly", "no"] as const).map((w) => [w, acts.filter((a) => a.result?.worked === w).length])) });
+const said = (a: Activity) => [...activityText(a), a.result?.saw ?? "", a.result?.guess ?? ""].filter(Boolean);
+
+/** Which ways of tackling a problem worked, across patrols. Only counts what patrols decided themselves. */
+function whatWorked(acts: Activity[]) {
+  const topics = new Map<string, { patrols: Set<string>; acts: Set<Activity>; methods: Map<string, Activity[]> }>();
+  for (const a of acts.filter((x) => x.result)) for (const n of findNotes(said(a))) {
+    const t = topics.get(n.topic) ?? { patrols: new Set(), acts: new Set(), methods: new Map() };
+    t.patrols.add(a.patrolId);
+    t.acts.add(a);
+    t.methods.set(n.method, [...(t.methods.get(n.method) ?? []), a]);
+    topics.set(n.topic, t);
+  }
+  return [...topics].map(([topic, t]) => ({
+    topic, patrols: t.patrols.size, tally: tally([...t.acts]),
+    methods: [...t.methods].map(([method, list]) => ({ method, tally: tally(list), measured: list.filter((a) => a.result!.how === "measured").length })).sort((a, b) => b.tally.yes - a.tally.yes),
+  })).sort((a, b) => b.patrols - a.patrols || b.methods.length - a.methods.length);
+}
+
+/* ---------- Adventures: activities happen inside them ---------- */
+
+const dayOf = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T12:00:00Z`)) ? value : null);
+
+export async function createAdventure(u: User, input: { title: string; date: string }) {
+  const patrolId = requireMember(u);
+  const date = dayOf(input.date);
+  if (!date) throw new AppError("Choose a date.");
+  const a: Adventure = { _id: randomUUID(), patrolId, title: text(input.title, "The name", 80, 2), date, createdBy: u._id, createdAt: now() };
+  await adventures().insert(a);
+  return a._id;
+}
+
+async function ownAdventure(u: User, adventureId: string) {
+  const a = await adventures().findOne({ _id: id(adventureId), patrolId: requireMember(u) });
+  if (!a) throw new AppError("This adventure is not in your patrol.");
+  return a;
+}
+
+export async function editAdventure(u: User, input: { adventureId: string; title: string; date: string }) {
+  const a = await ownAdventure(u, input.adventureId);
+  await adventures().update({ _id: a._id }, { title: text(input.title, "The name", 80, 2), date: dayOf(input.date) ?? a.date });
+}
+
+export async function removeAdventure(u: User, adventureId: string) {
+  const a = await ownAdventure(u, adventureId);
+  if ((await activities().find({ adventureId: a._id })).length) throw new AppError("Remove its activities first.");
+  await adventures().remove({ _id: a._id });
+}
+
+export async function adventureView(u: User, adventureId: string) {
+  const v = await ownAdventure(u, adventureId);
+  const [patrol, every, shared, mine, people] = await Promise.all([
+    patrols().findOne({ _id: v.patrolId }), activities().find({ adventureId: v._id }, { sort: { date: 1 } }), reflections().find({ patrolId: v.patrolId, status: "shared" }),
+    reflections().find({ userId: u._id }), users().find({ patrolId: v.patrolId, membership: "approved" }),
+  ]);
+  const acts = every.filter((a) => !a.planned);
+  const own = shared.filter((r) => acts.some((a) => a._id === r.activityId));
+  const done = new Set(mine.map((r) => r.activityId));
+  return {
+    id: v._id, title: v.title, date: v.date, seed: v.patrolId, emblem: patrol?.emblem ?? "flame", ai: aiAllowed(u), practice: patrol?.practice === true,
+    code: patrol && leads(u, patrol) && !patrol.practice ? patrol.code : null, crew: people.length, impact: impactOf(acts, own), tally: tally(acts),
+    plans: every.filter((a) => a.planned).map((a) => ({ id: a._id, title: a.title, kind: a.kind, story: a.story, steps: a.steps ?? [], aims: a.aims ?? [], mine: a.createdBy === u._id || Boolean(patrol && leads(u, patrol)) })),
+    activities: acts.map((a) => ({ id: a._id, title: a.title, kind: a.kind, date: a.date, worked: a.result?.worked ?? null, reflected: done.has(a._id), invited: Boolean(a.invitedAt), looked: new Set(own.filter((r) => r.activityId === a._id).map((r) => r.userId)).size, spices: impactOf([a], own.filter((r) => r.activityId === a._id)).spices })),
+  };
+}
+
+/** Asks everyone in the patrol to look back. They can always choose not to. */
+export async function invite(u: User, input: { activityId?: string; adventureId?: string }) {
+  const list = input.activityId ? [await ownActivity(u, input.activityId)] : await activities().find({ adventureId: (await ownAdventure(u, input.adventureId ?? "")) ._id });
+  const ready = list.filter((a) => !a.planned);
+  if (!ready.length) throw new AppError("Add an activity that has happened first.");
+  for (const a of ready) await activities().update({ _id: a._id }, { invitedAt: now() });
+}
+
+export async function skipActivity(u: User, activityId: string) {
+  const a = await ownActivity(u, activityId);
+  await users().update({ _id: u._id }, { skips: [...new Set([...(u.skips ?? []), a._id])].slice(-300) });
+}
+
+/** What the patrol decided together by the fire. The latest version counts. */
+export async function saveResult(u: User, input: { activityId: string; worked: string; how: string; saw: string; guess: string; next: string }) {
+  const a = await ownActivity(u, input.activityId);
+  if (a.planned) throw new AppError("Decide this once it has happened.");
+  const worked = (["yes", "partly", "no"] as const).find((w) => w === input.worked);
+  if (!worked) throw new AppError("Choose together: did it work?");
+  const how = input.how === "measured" ? "measured" as const : "felt" as const;
+  const result = { worked, how, saw: text(input.saw ?? "", "What you saw", 600), guess: text(input.guess ?? "", "Your guess", 400), next: text(input.next ?? "", "What you'd try next", 300), at: now() };
+  if (soundsCruel([result.saw, result.guess, result.next].join(" "))) throw new AppError("This may hurt someone. Say what happened, not who is to blame.");
+  const full: Activity = { ...a, result };
+  // A checked note always wins. AI only fills the gap, and the page says so.
+  const science = findNotes(said(full)).length ? null : a.science ?? ((await spendAi(u)) ? await ai.explainWhy(a, result) : null);
+  await activities().update({ _id: a._id }, { result, science });
+  return scienceOf({ ...full, science })!;
+}
+
+const scienceOf = (a: Activity) => {
+  if (!a.result) return null;
+  const notes = findNotes(said(a)).map(({ id: key, method, why, limit, test }) => ({ id: key, method, why, limit, test }));
+  return notes.length ? { ai: false, notes } : a.science ? { ai: true, notes: [{ id: "ai", method: "", ...a.science }] } : { ai: false, notes: [] };
+};
+
 /* ---------- Activities ---------- */
 
 export interface ActivityInput {
   /** Set when a planned activity has now happened. */
   planId?: string;
+  adventureId?: string | null;
   title: string;
   kind: string;
   date: string;
@@ -256,16 +471,17 @@ export async function addActivity(u: User, input: ActivityInput) {
     title: text(input.title, "The title", 90, 3), story: text(input.story, "The description", 2000, 20),
     problem: text(input.problem, "The problem", 800), outcome: text(input.outcome, "What happened", 1200),
   };
+  const adventureId = input.adventureId ? (await ownAdventure(u, input.adventureId))._id : null;
   const sources = activityText(fields);
   const fromAi = (await spendAi(u)) ? await ai.activitySdgs(sources) : null;
   const sdgs = fromAi ? checkSdgs(fromAi.sdgs, sources) : findSdgs(sources);
   if (input.planId) {
-    const done = await activities().update({ _id: id(input.planId), patrolId, planned: true }, { ...fields, kind: k.id as KindId, date: input.date, sdgs, planned: false, createdAt: now() });
+    const done = await activities().update({ _id: id(input.planId), patrolId, planned: true }, { ...fields, kind: k.id as KindId, date: input.date, sdgs, planned: false, createdAt: now(), ...(adventureId ? { adventureId } : {}) });
     if (!done) throw new AppError("This plan was already completed or removed.");
     return input.planId;
   }
   const activity: Activity = {
-    _id: randomUUID(), patrolId, ...fields, kind: k.id as KindId, date: input.date, sdgs, published: false, createdBy: u._id, createdAt: now(),
+    _id: randomUUID(), patrolId, adventureId, ...fields, kind: k.id as KindId, date: input.date, sdgs, published: false, createdBy: u._id, createdAt: now(),
   };
   await activities().insert(activity);
   return activity._id;
@@ -281,7 +497,7 @@ async function ownActivity(u: User, activityId: string) {
 export async function publishActivity(u: User, input: { activityId: string; published: boolean }) {
   const a = await ownActivity(u, input.activityId);
   const patrol = await patrols().findOne({ _id: a.patrolId });
-  if (a.createdBy !== u._id && !(patrol && leads(u, patrol))) throw new AppError("Only the person who added this activity, or the guide, can change this.");
+  if (a.createdBy !== u._id && !(patrol && leads(u, patrol))) throw new AppError("Only the person who added this activity, or the patrol leader, can change this.");
   if (u.practice) throw new AppError("Practice activities stay private. Join a real patrol to share with the world.");
   if (a.planned) throw new AppError("Share it once it has happened.");
   await activities().update({ _id: a._id }, { published: input.published === true });
@@ -290,7 +506,7 @@ export async function publishActivity(u: User, input: { activityId: string; publ
 export async function removeActivity(u: User, activityId: string) {
   const a = await ownActivity(u, activityId);
   const patrol = await patrols().findOne({ _id: a.patrolId });
-  if (a.createdBy !== u._id && !(patrol && leads(u, patrol))) throw new AppError("Only the person who added this activity, or the guide, can remove it.");
+  if (a.createdBy !== u._id && !(patrol && leads(u, patrol))) throw new AppError("Only the person who added this activity, or the patrol leader, can remove it.");
   const others = (await reflections().find({ activityId: a._id })).some((r) => r.userId !== u._id);
   if (others) throw new AppError("Other people have reflected on this activity, so it cannot be removed.");
   await Promise.all([
@@ -331,11 +547,12 @@ export async function viewActivity(u: User, activityId: string) {
   const shared = all.filter((r) => r.status === "shared");
   const base = {
     id: a._id, title: a.title, kind: a.kind, date: a.date, story: a.story, problem: a.problem, outcome: a.outcome,
-    published: a.published, planned: a.planned === true, steps: a.steps ?? [], sdgs: a.sdgs, cheers: countCheers(cheers, u._id), impact: impactOf([a], shared),
+    published: a.published, planned: a.planned === true, steps: a.steps ?? [], result: a.result ? { worked: a.result.worked, how: a.result.how, saw: a.result.saw, guess: a.result.guess, next: a.result.next } : null, science: scienceOf(a), sdgs: a.sdgs, cheers: countCheers(cheers, u._id), impact: impactOf([a], shared),
     patrol: { id: a.patrolId, name: patrol?.name ?? "A patrol", country: patrol?.country ?? "", emblem: patrol?.emblem ?? "flame" },
   };
   if (!member) return { ...base, member: false as const };
-  const [people, known, asked] = await Promise.all([
+  const [adventure, people, known, asked] = await Promise.all([
+    a.adventureId ? adventures().findOne({ _id: a.adventureId }) : Promise.resolve(null),
     users().find({ patrolId: a.patrolId, membership: "approved" }), facts().find({ activityId: a._id }, { sort: { createdAt: 1 } }),
     feedback().find({ activityId: a._id, askerId: u._id }, { sort: { createdAt: -1 } }),
   ]);
@@ -346,7 +563,7 @@ export async function viewActivity(u: User, activityId: string) {
   // A person's own story comes first, so the group's version cannot shape it.
   const toldOwn = mine.some((r) => r.final);
   return {
-    ...base, member: true as const, isGuide: guide, canManage: guide || a.createdBy === u._id, toldOwn,
+    ...base, member: true as const, isGuide: guide, invited: Boolean(a.invitedAt), adventure: adventure ? { id: adventure._id, title: adventure.title } : null, crew: people.length, looked: new Set(shared.map((r) => r.userId)).size, canManage: guide || a.createdBy === u._id, toldOwn,
     hidden: toldOwn || guide ? 0 : visible.length + known.length,
     facts: toldOwn || guide ? known.map((f) => ({ id: f._id, text: f.text, by: name(f.userId), mine: f.userId === u._id })) : [],
     mine: mine.map((r) => ({ id: r._id, status: r.status, title: r.final?.title ?? a.title })),
@@ -368,7 +585,7 @@ export async function reflectionSetup(u: User, activityId: string) {
 }
 
 /**
- * AI needs an adult whom a guide has approved. Before that, in a practice patrol,
+ * AI needs an adult who is in a real patrol. Before that, in a practice patrol,
  * only people on a trusted organization's email domain can use it.
  */
 export function aiAllowed(u: User): boolean {
@@ -383,7 +600,9 @@ async function spendAi(u: User, kindOf: "ai" | "hint" = "ai"): Promise<boolean> 
   if (!aiAllowed(u)) return false;
   const day = now().slice(0, 10);
   const limit = kindOf === "hint" ? Number(process.env.AI_HINT_LIMIT) || 200 : Number(process.env.AI_DAILY_LIMIT) || 80;
-  return (await usage().increment(`${kindOf}:${u._id}:${day}`, "count", { userId: u._id, day })) <= limit;
+  if ((await usage().increment(`${kindOf}:${u._id}:${day}`, "count", { userId: u._id, day })) > limit) return false;
+  // One ceiling for everybody, so open sign-up cannot empty the budget.
+  return (await usage().increment(`all:${day}`, "count", { day })) <= (Number(process.env.AI_TOTAL_LIMIT) || 3000);
 }
 
 export async function startReflection(u: User, input: { activityId: string; mode: string; style: string }) {
@@ -672,13 +891,27 @@ export async function trail(u: User) {
     feedback().find({ askerId: u._id, status: "answered", seen: false }),
     member ? patrols().findOne({ _id: u.patrolId! }) : Promise.resolve(null),
   ]);
-  const patrolActs = member ? await activities().find({ patrolId: u.patrolId! }, { sort: { date: -1 }, limit: 100 }) : [];
+  const [patrolActs, asked, trips] = await Promise.all([
+    member ? activities().find({ patrolId: u.patrolId! }, { sort: { date: -1 }, limit: 200 }) : Promise.resolve([]),
+    feedback().find({ askerId: u._id }), member ? adventures().find({ patrolId: u.patrolId! }) : Promise.resolve([]),
+  ]);
+  const skipped = new Set(u.skips ?? []);
+  const happened = patrolActs.filter((a) => !a.planned);
   const stops = mine.flatMap((r) => {
     const a = acts.find((x) => x._id === r.activityId);
     return a ? [{ id: r._id, activityId: a._id, title: r.final?.title ?? a.title, kind: a.kind, date: a.date, status: r.status, spices: r.final?.spices ?? [] }] : [];
   });
   const done = mine.filter((r) => r.finishedAt && r.final);
-  const waiting = patrolActs.filter((a) => !a.planned && !mine.some((r) => r.activityId === a._id)).slice(0, 3).map((a) => ({ id: a._id, title: a.title, kind: a.kind }));
+  const waiting = happened.filter((a) => !skipped.has(a._id) && !mine.some((r) => r.activityId === a._id)).sort((a, b) => (b.invitedAt ?? "").localeCompare(a.invitedAt ?? "")).slice(0, 3).map((a) => ({ id: a._id, title: a.title, kind: a.kind, invited: Boolean(a.invitedAt) }));
+  const record = happened.map((a) => {
+    const r = mine.filter((x) => x.activityId === a._id).at(-1);
+    const about = asked.filter((f) => f.activityId === a._id && !f.kudos);
+    return {
+      id: a._id, title: a.title, kind: a.kind, date: a.date, adventure: trips.find((t) => t._id === a.adventureId)?.title ?? "", worked: a.result?.worked ?? null, invited: Boolean(a.invitedAt),
+      reflection: r?._id ?? null, status: r ? (r.status === "talking" || r.status === "review" ? "open" as const : "done" as const) : skipped.has(a._id) ? "skipped" as const : "new" as const,
+      asked: about.length, answered: about.filter((f) => f.status === "answered").length, skills: (r?.final?.skills ?? []).map((k) => SKILLS.find((x) => x.id === k.id)?.label ?? "").filter(Boolean),
+    };
+  });
   const due = mine.filter((r) => r.checkInAt && !r.checkInAnswer && r.checkInAt <= now() && r.final?.nextThen)
     .map((r) => ({ id: r._id, nextIf: r.final!.nextIf, nextThen: r.final!.nextThen }));
   const open = stops.filter((s) => s.status === "talking" || s.status === "review");
@@ -693,9 +926,29 @@ export async function trail(u: User) {
     sparks: recentSparks.filter((x) => x.day !== day).map((x) => ({ day: x.day, question: x.question, answer: x.answer })),
     practice: u.practice === true, ai: aiAllowed(u), waitingToJoin: Boolean(u.wants),
     mood, stops, waiting, due, open, inbox: inbox.length, news: news.length, skills, done: done.length,
+    record, things: member ? thingsToDo(record, happened, inbox.length) : [],
     spices: SPICES.map((s) => ({ id: s.id, count: done.filter((r) => r.final!.spices.includes(s.id)).length })),
     patrol: patrol ? { id: patrol._id, name: patrol.name, emblem: patrol.emblem } : null,
   };
+}
+
+export interface Thing { id: string; icon: string; title: string; about: string; href: string }
+type Entry = { id: string; title: string; status: "open" | "done" | "new" | "skipped"; asked: number; worked: Worked | null };
+
+/** Small things a Scout can do now, most useful first. Looking back has its own place above these. */
+function thingsToDo(record: Entry[], acts: Activity[], inbox: number): Thing[] {
+  const out: Thing[] = [];
+  if (inbox) out.push({ id: "answer", icon: "heart", title: "Answer a teammate", about: inbox === 1 ? "One person asked what you noticed" : `${inbox} people asked what you noticed`, href: "/feedback" });
+  const ask = record.find((r) => r.status === "done" && !r.asked);
+  if (ask) out.push({ id: "ask", icon: "people", title: "Ask what they saw", about: ask.title, href: `/activity/${ask.id}#ask` });
+  const fire = record.find((r) => !r.worked);
+  if (fire) out.push({ id: "fire", icon: "flame", title: "Did it work?", about: `Decide by the fire: ${fire.title}`, href: `/activity/${fire.id}/campfire` });
+  const test = acts.find((a) => a.result && scienceOf(a)?.notes.length);
+  if (test) out.push({ id: "test", icon: "science", title: "Try the experiment", about: test.title, href: `/activity/${test._id}#science` });
+  out.push({ id: "ideas", icon: "target", title: "Find an activity", about: "That fits a global goal", href: "/patrol?tab=ideas" });
+  out.push({ id: "kudos", icon: "check", title: "Thank someone", about: "Say what they did well", href: "/feedback" });
+  out.push({ id: "world", icon: "world", title: "See what others tried", about: "And what didn't work", href: "/world" });
+  return out.slice(0, 6);
 }
 
 const sparkFor = (day: string) => SPARKS[Math.floor(Date.parse(`${day}T00:00:00Z`) / 86400_000) % SPARKS.length];
@@ -711,11 +964,12 @@ export async function answerSpark(u: User, answer: string) {
 
 export async function patrolView(u: User) {
   const patrolId = requireMember(u);
-  const [patrol, every, all, people, asking] = await Promise.all([
-    patrols().findOne({ _id: patrolId }), activities().find({ patrolId }, { sort: { date: 1 } }),
+  const [patrol, trips, every, all, people, asking] = await Promise.all([
+    patrols().findOne({ _id: patrolId }), adventures().find({ patrolId }, { sort: { date: -1 } }), activities().find({ patrolId }, { sort: { date: 1 } }),
     reflections().find({ patrolId, status: "shared" }), users().find({ patrolId }), users().find({ wants: patrolId }),
   ]);
   if (!patrol) throw new AppError("This patrol no longer exists.");
+  const group = patrol.groupId ? await groups().findOne({ _id: patrol.groupId }) : null;
   const acts = every.filter((a) => !a.planned);
   const nameOf = (x: string | null) => (x === u._id ? "You" : people.find((p) => p._id === x)?.name ?? "A former member");
   const guide = leads(u, patrol);
@@ -725,18 +979,45 @@ export async function patrolView(u: User) {
   return {
     id: patrol._id, name: patrol.name, country: patrol.country, emblem: patrol.emblem, isGuide: guide, mood,
     practice: patrol.practice === true, ai: aiAllowed(u), waitingToJoin: Boolean(u.wants),
-    plans: every.filter((a) => a.planned).map((a) => ({ id: a._id, title: a.title, kind: a.kind, story: a.story, steps: a.steps ?? [], mine: a.createdBy === u._id || guide })),
+    group: group ? { name: group.name, city: group.city, country: group.country } : null, tally: tally(acts), tried: whatWorked(acts),
+    adventures: trips.map((t) => { const own = acts.filter((a) => a.adventureId === t._id); return { id: t._id, title: t.title, date: t.date, kinds: [...new Set(own.map((a) => a.kind))].slice(0, 4), count: own.length, plans: every.filter((a) => a.planned && a.adventureId === t._id).length, tally: tally(own), toDo: own.filter((a) => !mineDone.has(a._id)).length }; }),
+    plans: every.filter((a) => a.planned).map((a) => ({ id: a._id, title: a.title, kind: a.kind, story: a.story, steps: a.steps ?? [], aims: a.aims ?? [], adventureId: a.adventureId ?? null, mine: a.createdBy === u._id || guide })),
     feed: [
       ...every.map((a) => ({ id: a._id, at: a.createdAt, who: nameOf(a.createdBy), what: a.planned ? "planned" : "added", title: a.title, href: a.planned ? null : `/activity/${a._id}` })),
       ...all.filter((r) => r.final && r.finishedAt && (guide || r.sharedWithPatrol || r.userId === u._id)).map((r) => ({ id: r._id, at: r.finishedAt!, who: nameOf(r.userId), what: "shared", title: r.final!.title, href: `/reflection/${r._id}` })),
     ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8),
     code: guide && !patrol.practice ? patrol.code : null, impact: impactOf(acts, all),
     activities: acts.map((a) => ({
-      id: a._id, title: a.title, kind: a.kind, date: a.date, published: a.published,
+      id: a._id, title: a.title, kind: a.kind, date: a.date, published: a.published, adventureId: a.adventureId ?? null, worked: a.result?.worked ?? null,
       reflected: mineDone.has(a._id), impact: impactOf([a], all.filter((r) => r.activityId === a._id)),
     })),
     members: people.filter((p) => p.membership === "approved").map((p) => ({ id: p._id, name: p.name, guide: p._id === patrol.guideId })),
     pending: guide ? [...asking, ...people.filter((p) => p.membership === "pending")].map((p) => ({ id: p._id, name: p.name, email: p.email })) : [],
+  };
+}
+
+/** What the patrols of one Scout group did together, and the other groups in the same city. */
+export async function groupView(u: User) {
+  const patrolId = requireMember(u);
+  const patrol = await patrols().findOne({ _id: patrolId });
+  const group = patrol?.groupId ? await groups().findOne({ _id: patrol.groupId }) : null;
+  if (!patrol || !group) return { group: null, practice: patrol?.practice === true, isGuide: Boolean(patrol && leads(u, patrol)) };
+  const sites = await groups().find({ cityKey: group.cityKey });
+  const near = (await patrols().find({ groupId: { $in: sites.map((g) => g._id) } })).filter((p) => p.status !== "waiting");
+  const acts = (await activities().find({ patrolId: { $in: near.map((p) => p._id) } })).filter((a) => !a.planned);
+  const shared = await reflections().find({ patrolId: { $in: near.map((p) => p._id) }, status: "shared" });
+  const sum = (list: Patrol[]) => {
+    const own = acts.filter((a) => list.some((p) => p._id === a.patrolId));
+    return { patrols: list.length, activities: own.length, tally: tally(own), impact: impactOf(own, shared.filter((r) => own.some((a) => a._id === r.activityId))), tried: whatWorked(own) };
+  };
+  const ours = near.filter((p) => p.groupId === group._id);
+  const results = acts.filter((a) => a.result && ours.some((p) => p._id === a.patrolId)).sort((a, b) => b.result!.at.localeCompare(a.result!.at)).slice(0, 12);
+  return {
+    practice: false, isGuide: leads(u, patrol), group: { id: group._id, name: group.name, city: group.city, country: group.country }, mine: patrolId, ...sum(ours),
+    list: ours.map((p) => ({ id: p._id, name: p.name, emblem: p.emblem, ...sum([p]) })),
+    // Shared inside the group: the title and what the patrol decided by the fire. Stories, names and reflections are not.
+    results: results.map((a) => ({ id: a._id, title: a.title, kind: a.kind, patrol: ours.find((p) => p._id === a.patrolId)!.name, worked: a.result!.worked, how: a.result!.how, next: a.result!.next, open: a.published || a.patrolId === patrolId })),
+    city: { ...sum(near), groups: sites.map((g) => ({ id: g._id, name: g.name, mine: g._id === group._id, ...sum(near.filter((p) => p.groupId === g._id)) })).filter((g) => g.patrols) },
   };
 }
 
@@ -753,7 +1034,7 @@ export async function worldView(u: User) {
       id: p._id, name: p.name, country: p.country, emblem: p.emblem, lat: spot?.lat ?? 0, lon: spot?.lon ?? 0, example: false,
       impact: impactOf(own, shared.filter((r) => own.some((a) => a._id === r.activityId))),
       activities: own.slice(0, 12).map((a) => ({
-        id: a._id, title: a.title, kind: a.kind, story: a.story, problem: a.problem, outcome: a.outcome, cheers: countCheers(cheers.filter((c) => c.activityId === a._id), u._id),
+        id: a._id, title: a.title, kind: a.kind, story: a.story, problem: a.problem, outcome: a.outcome, result: a.result ? { worked: a.result.worked, how: a.result.how, next: a.result.next } : null, cheers: countCheers(cheers.filter((c) => c.activityId === a._id), u._id),
         impact: impactOf([a], shared.filter((r) => r.activityId === a._id)),
       })),
     }];
@@ -766,7 +1047,7 @@ const band = (n: number) => (n >= 50 ? "50 or more" : n >= 20 ? "20 to 49" : n >
 
 export async function movementView(u: User) {
   if (!canSeeMovement(u)) throw new AppError("This page is for managers.");
-  const all = await patrols().find({ practice: { $ne: true } });
+  const all = (await patrols().find({ practice: { $ne: true } })).filter((p) => p.status !== "waiting");
   const scope = !isAdmin(u) && u.managerCountry ? u.managerCountry : null;
   const mine = scope ? all.filter((p) => p.country === scope) : all;
   const ids = mine.map((p) => p._id);
@@ -792,7 +1073,7 @@ export async function movementView(u: User) {
   const bandOf = new Map(people.map((p) => [p._id, p.ageBand]));
   const countryOf = new Map(mine.map((p) => [p._id, p.country]));
   return {
-    scope, patrols: mine.length, published: acts.filter((a) => a.published).length,
+    scope, patrols: mine.length, groups: new Set(mine.map((p) => p.groupId).filter(Boolean)).size, tally: tally(acts), tried: whatWorked(acts), published: acts.filter((a) => a.published).length,
     overall: group("Everyone", rows),
     byKind: split(KINDS.map((k) => k.label), (r) => kindOf.get(r.activityId)),
     byAge: split(AGE_BANDS, (r) => bandOf.get(r.userId)),
@@ -817,6 +1098,7 @@ export async function exportData(u: User) {
 
 export async function deleteAccount(u: User, confirmation: string) {
   if (confirmation !== "DELETE") throw new AppError("Type DELETE to confirm.");
+  await dropRequest(u);
   await endPractice(u);
   await sparks().remove({ userId: u._id });
   await reactions().remove({ userId: u._id });
@@ -827,6 +1109,7 @@ export async function deleteAccount(u: User, confirmation: string) {
   await usage().remove({ userId: u._id });
   // Activities belong to the patrol, so they stay, without the person's name.
   await activities().update({ createdBy: u._id }, { createdBy: null });
+  await adventures().update({ createdBy: u._id }, { createdBy: null });
   await patrols().update({ guideId: u._id }, { guideId: null });
   await users().remove({ _id: u._id });
 }
@@ -850,7 +1133,10 @@ export async function draftActivity(u: User, said: string) {
   const raw = text(said, "Your description", 2000, 12);
   const d = (await spendAi(u)) ? await ai.draftActivity(raw) : null;
   const first = raw.split(/[.!?\n]/)[0].trim();
-  const clause = first.split(/,|\s(?:because|when|while|so|but|and then|after|before|until)\s/i)[0].trim();
+  const parts = first.split(/,\s*(?:so\s+)?|\s(?:because|when|while|so|but|and then|and|after|before|until)\s/i).map((x) => x.trim()).filter(Boolean);
+  // What they did makes a better name than the problem that started it.
+  const did = parts.find((x) => /^we\s/i.test(x))?.replace(/^we\s+(also\s+)?/i, "") ?? parts[0] ?? first;
+  const clause = did[0].toUpperCase() + did.slice(1);
   const short = clause.split(/\s+/).length >= 2 ? clause : first;
   const title = d?.title.trim() || (short.split(/\s+/).length > 9 ? `${short.split(/\s+/).slice(0, 9).join(" ")}…` : short);
   return { title: title.slice(0, 90), kind: KINDS.find((k) => k.id === d?.kind)?.id ?? guessKind(raw), story: d?.story.trim() || raw, problem: d?.problem ?? "", outcome: d?.outcome ?? "", question: d?.question ?? "", ai: Boolean(d) };
@@ -864,17 +1150,18 @@ export async function writingHint(u: User, input: { field: string; text: string;
   return ai.writingHint(field, draft, String(input.context ?? "").slice(0, 600));
 }
 
-export async function ideas(u: User, wish: string) {
+export async function ideas(u: User, wish: string, goal?: number | null) {
   const v = await patrolView(u);
   const missing = SPICES.filter((s) => !v.impact.spices.includes(s.id)).map((s) => s.id);
   const asked = text(wish ?? "", "Your wish", 300);
-  const list = (await spendAi(u)) ? await ai.adventureIdeas(asked, v.country, missing, v.activities.slice(-8).map((a) => a.title)) : null;
-  if (list?.ideas.length) return { ideas: list.ideas.slice(0, 3).map((i) => ({ ...i, kind: KINDS.find((k) => k.id === i.kind)?.id ?? "event", steps: i.steps.slice(0, 4) })), ai: true };
+  const aim = (SDGS.find((g) => g.id === goal)?.id ?? null) as SdgId | null;
+  const list = (await spendAi(u)) ? await ai.adventureIdeas(asked, v.country, missing, v.activities.slice(-8).map((a) => a.title), aim) : null;
+  if (list?.ideas.length) return { ideas: list.ideas.slice(0, 3).map((i) => ({ ...i, kind: KINDS.find((k) => k.id === i.kind)?.id ?? "event", steps: i.steps.slice(0, 4), sdgs: (aim ? [aim] : []) as SdgId[] })), ai: true };
   const want = words(asked);
   const taken = new Set([...v.plans, ...v.activities].map((a) => a.title));
-  const score = (i: (typeof IDEAS)[number]) => want.filter((w) => `${i.title} ${i.why}`.toLowerCase().includes(w)).length * 3 + (missing.includes(i.spice) ? 1 : 0);
+  const score = (i: (typeof IDEAS)[number]) => want.filter((w) => `${i.title} ${i.why}`.toLowerCase().includes(w)).length * 3 + (missing.includes(i.spice) ? 1 : 0) + (aim && i.sdgs.includes(aim) ? 50 : 0);
   const spin = new Date().getUTCMinutes();
-  return { ideas: IDEAS.map((i, n) => ({ i, k: score(i) + ((n * 7 + spin) % 13) / 14 })).filter((x) => !taken.has(x.i.title)).sort((a, b) => b.k - a.k).slice(0, 3).map(({ i }) => ({ title: i.title, kind: i.kind as string, why: i.why, steps: i.steps })), ai: false };
+  return { ideas: IDEAS.map((i, n) => ({ i, k: score(i) + ((n * 7 + spin) % 13) / 14 })).filter((x) => !taken.has(x.i.title) && (!aim || x.i.sdgs.includes(aim))).sort((a, b) => b.k - a.k).slice(0, 3).map(({ i }) => ({ title: i.title, kind: i.kind as string, why: i.why, steps: i.steps, sdgs: i.sdgs })), ai: false };
 }
 
 /** Rebuilds another group's story as a first plan for this patrol. */
@@ -886,11 +1173,11 @@ export async function adaptStory(u: User, input: { title: string; story: string;
     : { title: `Our version: ${from.title}`.slice(0, 90), why: from.problem || from.story, steps: ["Find out whether we have the same problem here", "Choose one small part we can try in a day", from.outcome ? "Start from what they learned, not from zero" : "Ask someone local what has been tried", "Decide how we will know if it helped"], question: "What is different about our place?", ai: false };
 }
 
-export async function addPlan(u: User, input: { title: string; kind: string; why: string; steps: string[] }) {
+export async function addPlan(u: User, input: { title: string; kind: string; why: string; steps: string[]; sdgs?: number[]; adventureId?: string | null }) {
   const patrolId = requireMember(u);
   if ((await activities().find({ patrolId, planned: true })).length >= 12) throw new AppError("Your patrol already has 12 plans. Finish or remove one first.");
   const plan: Activity = {
-    _id: randomUUID(), patrolId, title: text(input.title, "The title", 90, 3), kind: (KINDS.find((k) => k.id === input.kind)?.id ?? "event") as KindId, date: now().slice(0, 10),
+    _id: randomUUID(), patrolId, adventureId: input.adventureId ? (await ownAdventure(u, input.adventureId))._id : null, aims: SDGS.map((g) => g.id).filter((g) => (input.sdgs ?? []).includes(g)).slice(0, 4), title: text(input.title, "The title", 90, 3), kind: (KINDS.find((k) => k.id === input.kind)?.id ?? "event") as KindId, date: now().slice(0, 10),
     story: text(input.why ?? "", "The reason", 2000), problem: "", outcome: "", sdgs: [], planned: true, published: false, createdBy: u._id, createdAt: now(),
     steps: (Array.isArray(input.steps) ? input.steps : []).slice(0, 6).map((x) => text(x, "A step", 200)).filter(Boolean),
   };

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Welcome } from "@/components/Welcome";
 import world from "@/data/world.json";
-import { isGuide } from "@/lib/service";
+import { approvalNeeded, knownGroups, myRequest } from "@/lib/service";
 import { currentUser } from "@/lib/session";
 
 export const metadata = { title: "Welcome" };
@@ -10,5 +10,6 @@ export default async function Page() {
   const u = await currentUser();
   if (!u) redirect("/");
   if (u.adult && u.membership === "approved") redirect("/trail");
-  return <Welcome name={u.name} adult={u.adult} pending={Boolean(u.wants) || u.membership === "pending"} guide={isGuide(u)} asked={u.wantsGuide} countries={world.countries.map((c) => c.name)} />;
+  const [request, approval, groups] = u.adult ? await Promise.all([myRequest(u), approvalNeeded(), knownGroups()]) : [null, true, []];
+  return <Welcome key={String(u.adult)} name={u.name} adult={u.adult} request={request} notice={u.notice ?? ""} approval={approval} groups={groups} countries={world.countries.map((c) => c.name)} />;
 }

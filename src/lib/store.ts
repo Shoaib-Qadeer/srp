@@ -24,9 +24,13 @@ export class DuplicateError extends Error {}
 const UNIQUE: Record<string, string[][]> = {
   users: [["email"]],
   patrols: [["code"]],
+  groups: [["key"]],
 };
 const INDEXES: Record<string, string[]> = {
   users: ["patrolId", "wants"],
+  patrols: ["groupId"],
+  groups: ["cityKey"],
+  adventures: ["patrolId"],
   activities: ["patrolId", "published"],
   facts: ["activityId", "userId"],
   reflections: ["userId", "activityId", "patrolId"],
@@ -162,7 +166,7 @@ export function collection<T extends Doc>(name: string): Collection<T> {
 
 /** Tests only. */
 export async function clearStore() {
-  for (const name of ["users", "patrols", "activities", "facts", "reflections", "feedback", "usage", "reactions", "sparks"]) {
+  for (const name of ["users", "patrols", "activities", "facts", "reflections", "feedback", "usage", "reactions", "sparks", "groups", "adventures", "settings"]) {
     await collection(name).remove({});
   }
 }

@@ -445,6 +445,8 @@ export class Engine {
         const a = t * 0.2 + i * 0.17;
         bird.position.set(Math.cos(a) * (3.2 + (i % 3) * 0.24), 1.95 + Math.sin(t * 0.6 + i) * 0.13, Math.sin(a) * 2.6);
         bird.rotation.y = -a;
+        // Up close, a passing gull looks like a white shard.
+        bird.visible = bird.getWorldPosition(new T.Vector3()).distanceTo(this.camera.position) > 7;
         wings.forEach((w) => { w.rotation.z = Math.sin(t * 9 + i) * 0.55; });
       });
     }

@@ -49,6 +49,10 @@ const UI: Record<string, ReactNode> = {
   play: <path d="M8 5v14l11-7Z" fill="currentColor" />,
   heart: <path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.2C20 15 12 20 12 20Z" />,
   search: <><circle cx="11" cy="11" r="6.5" /><path d="m16 16 5 5" /></>,
+  flame: <path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 3-6 1 1 2 1 2 2 1-2 1-4 1-7Z" />,
+  science: <><path d="M9 3h6M10 3v6L5 18c-1 2 0 3 2 3h10c2 0 3-1 2-3l-5-9V3" /><path d="M7.5 15h9" /></>,
+  half: <path d="M5 9c3-3 5 3 8 0s4-1 6 0M5 15c3-3 5 3 8 0s4-1 6 0" />,
+  copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V4H4v12h4" /></>,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   reset: <path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6" />,
 };

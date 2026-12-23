@@ -5,7 +5,7 @@ import "./globals.css";
 import { SceneHost } from "@/scene/SceneHost";
 import { Nav } from "@/components/Nav";
 import { APP_LONG_NAME, APP_NAME } from "@/lib/config";
-import { canSeeMovement, isAdmin, waitingFor } from "@/lib/service";
+import { waitingFor } from "@/lib/service";
 import { currentUser } from "@/lib/session";
 
 export const metadata: Metadata = {
@@ -21,7 +21,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
     <html lang="en" data-mood="day" suppressHydrationWarning>
       <body>
         <SceneHost />
-        {u?.adult && <Nav patterns={canSeeMovement(u)} admin={isAdmin(u)} asked={await waitingFor(u)} member={u.membership === "approved"} />}
+        {u?.adult && <Nav patterns={u.role === "manager"} asked={await waitingFor(u)} member={u.membership === "approved"} />}
         {children}
       </body>
     </html>

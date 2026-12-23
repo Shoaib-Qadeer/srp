@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Icon } from "./icons";
 import { SPICES, sdg, spice, type SdgId, type SpiceId } from "@/lib/catalog";
 
 /** Six arcs, one per dimension. An arc lights up when a shared reflection touched it. */
@@ -39,4 +40,28 @@ export const niceDate = (d: string) =>
 
 export function Problem({ text }: { text: string }) {
   return text ? <p className="problem" role="alert">{text}</p> : null;
+}
+
+export const WORKED = {
+  yes: { label: "Worked", icon: "check" }, partly: { label: "Partly", icon: "half" }, no: { label: "Didn't work", icon: "close" },
+} as const;
+export type WorkedId = keyof typeof WORKED;
+
+export function Verdict({ is, how }: { is: WorkedId; how?: "felt" | "measured" }) {
+  return <span className={`verdict ${is}`}><Icon name={WORKED[is].icon} size={16} />{WORKED[is].label}{how && <small>{how === "measured" ? "we measured it" : "we felt it"}</small>}</span>;
+}
+
+/** How many things worked, partly worked and didn't. All three count as something learned. */
+export function TallyBar({ t }: { t: Record<WorkedId, number> }) {
+  const all = t.yes + t.partly + t.no;
+  if (!all) return null;
+  const ids = (["yes", "partly", "no"] as const).filter((k) => t[k]);
+  return <div className="tally"><div aria-hidden="true">{ids.map((k) => <i key={k} className={k} style={{ flex: t[k] }} />)}</div><p>{ids.map((k) => <span key={k}><i className={k} /><b>{t[k]}</b> {{ yes: "worked", partly: "partly", no: "didn't" }[k]}</span>)}</p></div>;
+}
+
+export interface Topic { topic: string; patrols: number; tally: Record<WorkedId, number>; methods: { method: string; tally: Record<WorkedId, number>; measured: number }[] }
+/** What was tried against a problem, and how it went. */
+export function Tried({ topics }: { topics: Topic[] }) {
+  return <div className="tried">{topics.map((t) => <article key={t.topic}><h3>{t.topic} <small>{t.patrols === 1 ? "1 patrol" : `${t.patrols} patrols`}</small></h3>
+    <ul>{t.methods.map((m) => <li key={m.method}><b>{m.method}</b><TallyBar t={m.tally} />{m.measured > 0 && <small>{m.measured} measured</small>}</li>)}</ul></article>)}</div>;
 }

@@ -19,7 +19,7 @@ export function guessKind(text: string): KindId {
 
 const OWN = /(^|[^\p{L}])(i|i'm|i've|je|j|yo|ich)(?=$|[^\p{L}])/iu;
 const RESULT = /\b(so|because|after that|then|in the end|finally|which meant|result|worked|didn'?t work|failed|learned|changed|helped|meant)\b/i;
-const WHY = /\b(because|problem|so that|to help|in order to|wanted to|needed|every week|too (much|many))\b/i;
+const WHY = /\b(because|too \w+[^.]{0,30}\bso we|problem|so that|to help|in order to|wanted to|needed|every week|too (much|many))\b/i;
 const SEEN = /\b(when|you (were|did|stopped|helped|asked|kept|took|said|showed|went|made|waited|carried|explained|listened|led|noticed|gave)|i (saw|noticed))\b/i;
 const EFFECT = /\b(it (meant|made|helped|changed)|so (we|i|everyone|nobody)|because of (you|that)|thanks to|made (me|us|it)|helped (me|us)|felt|which)\b/i;
 const NEXT = /\b(next time|could you|you could|maybe|try to|in future)\b/i;

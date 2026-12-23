@@ -34,7 +34,7 @@ export function ReflectionPage({ r }: { r: Awaited<ReturnType<typeof viewReflect
       </article>
       {r.own && <>
         <Outside id={r.id} />
-        <section className="card"><p className="with"><Icon name={r.status === "private" ? "lock" : "people"} size={20} /><span>{r.status === "private" ? "Only you can see this." : r.sharedWithPatrol ? "Your guide and your patrol can read this." : "Your guide can read this."}</span></p>
+        <section className="card"><p className="with"><Icon name={r.status === "private" ? "lock" : "people"} size={20} /><span>{r.status === "private" ? "Only you can see this." : r.sharedWithPatrol ? "Your patrol leader and your patrol can read this." : "Your patrol leader can read this."}</span></p>
           <div className="row"><button className="button" onClick={() => setEdit(true)}>Change text or sharing</button><Link className="button glassy" href={`/activity/${r.activity.id}`}>Ask what others noticed</Link></div>
           <p><button className="link danger" disabled={busy} onClick={() => confirm("Delete this reflection and its conversation? This cannot be undone.") && run(() => act.removeReflection(r.id), () => router.push("/trail"))}>Delete this reflection</button></p><Problem text={error} /></section></>}
     </Panel>

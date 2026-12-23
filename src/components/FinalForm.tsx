@@ -37,7 +37,7 @@ export function FinalForm({ id, final, shared, withPatrol, ai, done }: { id: str
       {ai && <p className="fine">AI wrote the first version from your answers. It can make mistakes, so please check it.</p>}
       <label className="check"><input type="checkbox" checked={patrol} onChange={(e) => setPatrol(e.target.checked)} /><span>Let my patrol read this too</span></label>
       <Problem text={error} />
-      <button className="button big wide" disabled={busy}>{shared ? "Share with my guide" : "Save and share with my guide"}</button>
+      <button className="button big wide" disabled={busy}>{shared ? "Share with my patrol leader" : "Save and share with my patrol leader"}</button>
       <button type="button" className="button glassy wide" disabled={busy} onClick={() => save(false)}>Keep it private</button>
       <p className="fine">The conversation itself is never shared, whichever you choose.</p>
     </form>

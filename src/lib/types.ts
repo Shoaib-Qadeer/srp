@@ -25,15 +25,38 @@ export interface User {
   questionStyle: StyleId;
   useEarlier: boolean;
   ageBand?: string | null;
+  /** Activities this person chose not to look back on. */
+  skips?: string[];
+  /** One message from the administrator, shown until the next step. */
+  notice?: string | null;
   createdAt: string;
 }
+
+/** A local Scout group. A city can have many, and a group can have many patrols. */
+export interface ScoutGroup {
+  _id: string;
+  name: string;
+  city: string;
+  country: string;
+  /** Same letters, same group: "Les Hérons, Paris" and "les herons, paris". */
+  key: string;
+  cityKey: string;
+  createdAt: string;
+}
+
+export interface Settings { _id: string; approvePatrols: boolean }
 
 export interface Patrol {
   _id: string;
   name: string;
   country: string;
   emblem: string;
+  /** The patrol's leader. */
   guideId: string | null;
+  groupId?: string | null;
+  /** Missing means active. */
+  status?: "waiting" | "active";
+  note?: string;
   code: string;
   practice?: boolean;
   createdAt: string;
@@ -43,6 +66,21 @@ export interface SdgLink {
   id: SdgId;
   quote: string;
 }
+
+/** Something a patrol set out on, such as a camp. Activities happen inside it. */
+export interface Adventure {
+  _id: string;
+  patrolId: string;
+  title: string;
+  date: string;
+  createdBy: string | null;
+  createdAt: string;
+}
+
+export type Worked = "yes" | "partly" | "no";
+/** What the patrol agreed on by the fire. It never says who said what. */
+export interface Outcome { worked: Worked; how: "felt" | "measured"; saw: string; guess: string; next: string; at: string }
+export interface Science { why: string; limit: string; test: string }
 
 export interface Activity {
   _id: string;
@@ -57,6 +95,13 @@ export interface Activity {
   published: boolean;
   planned?: boolean;
   steps?: string[];
+  adventureId?: string | null;
+  /** Goals a plan aims at. What was reached comes from what people report. */
+  aims?: SdgId[];
+  result?: Outcome | null;
+  /** Only when no checked note fits: an explanation from AI. */
+  science?: Science | null;
+  invitedAt?: string | null;
   createdBy: string | null;
   createdAt: string;
 }

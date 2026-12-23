@@ -1,31 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import * as act from "@/app/actions";
-import { KINDS, kind } from "@/lib/catalog";
+import { kind } from "@/lib/catalog";
 import type { patrolView } from "@/lib/service";
-import { MOODS } from "@/scene/SceneHost";
 import { useScene } from "@/scene/store";
-import { niceDate, Problem, Sdgs, SpiceTags } from "./bits";
+import { AddActivity, type Plan } from "./AddActivity";
+import { niceDate, Problem, Sdgs, SpiceTags, TallyBar, Tried, Verdict } from "./bits";
+import { GroupFields, type GroupName } from "./GroupFields";
 import { Emblem, Icon, KindIcon } from "./icons";
-import { burst, Face, Orb, Panel, Sheet, SmartText, Tabs, kindStyle } from "./kit";
+import { Ideas, Plans } from "./Ideas";
+import { burst, Face, Panel, Sheet, Tabs, kindStyle } from "./kit";
 import { PracticeNote } from "./PracticeNote";
 import { useAction } from "./use-action";
 
 type Data = Awaited<ReturnType<typeof patrolView>>;
-type Plan = Data["plans"][number];
 type Tab = "now" | "ideas" | "people";
 const ago = (iso: string, today: string) => { const d = Math.round((Date.parse(today) - Date.parse(iso.slice(0, 10))) / 86400_000); return d <= 0 ? "today" : d === 1 ? "yesterday" : d < 30 ? `${d} days ago` : niceDate(iso); };
 
-export function PatrolPage({ data, adding, today }: { data: Data; adding: boolean; today: string }) {
-  const { busy, error, run, router } = useAction();
-  const [tab, setTab] = useState<Tab>("now");
-  const [add, setAdd] = useState<{ plan?: Plan } | null>(adding ? {} : null);
+export function PatrolPage({ data, adding, start, today, groups, countries }: { data: Data; adding: boolean; start: Tab; today: string; groups: GroupName[]; countries: string[] }) {
+  const { router } = useAction();
+  const [tab, setTab] = useState<Tab>(start);
+  const [did, setDid] = useState<Plan | null>(null);
+  const [add, setAdd] = useState(adding);
   const [shown, setShown] = useState<number | null>(null);
-  useEffect(() => { if (adding) setAdd({}); }, [adding]);
+  useEffect(() => { if (adding) setAdd(true); }, [adding]);
+  useEffect(() => setTab(start), [start]);
 
-  // "Play our story": adventures appear one by one, in the order they happened.
+  // "Play our story": activities appear one by one, in the order they happened.
   useEffect(() => {
     if (shown === null) return;
     const t = setTimeout(() => setShown(shown >= data.activities.length ? null : shown + 1), shown >= data.activities.length ? 3200 : 2800);
@@ -40,94 +43,65 @@ export function PatrolPage({ data, adding, today }: { data: Data; adding: boolea
     pins: [...acts.map((a) => ({ id: a.id, zone: kind(a.kind).zone, label: a.title, spices: a.impact.spices, kind: a.kind, href: `/activity/${a.id}`, tone: a.reflected ? undefined : ("open" as const) })),
       ...(shown === null ? data.plans.map((p) => ({ id: p.id, zone: kind(p.kind).zone, label: `Plan: ${p.title}`, spices: [], kind: p.kind, tone: "plan" as const, onPick: () => setTab("ideas") })) : [])],
   }, [data, shown]);
-  const closeAdd = () => { setAdd(null); if (adding) router.replace("/patrol"); };
+  const loose = data.activities.filter((a) => !a.adventureId);
 
   return (
     <Panel>
-      <header className="top"><span className="crest"><Emblem id={data.emblem} size={26} /></span><div><h1>{data.name}</h1><p>{telling ? `${niceDate(telling.date)}: ${telling.title}` : MOODS.find((m) => m.id === data.mood)!.about}</p></div>
+      <header className="top"><span className="crest"><Emblem id={data.emblem} size={26} /></span><div><h1>{data.name}</h1><p>{telling ? `${niceDate(telling.date)}: ${telling.title}` : data.group ? <Link href="/group">{data.group.name}, {data.group.city}</Link> : data.country}</p></div>
         {data.activities.length > 1 && <button className="round play" aria-label={shown === null ? "Play our story on the island" : "Stop the story"} onClick={() => setShown(shown === null ? 1 : null)}><Icon name={shown === null ? "play" : "close"} size={20} /></button>}</header>
       {data.practice && <PracticeNote waiting={data.waitingToJoin} />}
-      <Tabs label="Patrol" tabs={[{ id: "now", label: "Now" }, { id: "ideas", label: "Adventures", count: data.plans.length }, { id: "people", label: "People", count: data.pending.length }]} on={tab} set={setTab} />
-      <Problem text={error} />
+      <Tabs label="Patrol" tabs={[{ id: "now", label: "Adventures" }, { id: "ideas", label: "Ideas", count: data.plans.length }, { id: "people", label: "People", count: data.pending.length }]} on={tab} set={setTab} />
       {tab === "now" && <>
-        <button className="tell" onClick={() => setAdd({})}><Orb /><span><b>What did you do together?</b><small>Say it in a sentence. It gets a place on the island.</small></span></button>
-        <section className="card"><h2>What this patrol has touched</h2>
-          {i.spices.length || i.sdgs.length ? <><SpiceTags ids={i.spices} /><Sdgs ids={i.sdgs} />{i.skills.length > 0 && <p>Shown in action: {i.skills.join(", ").toLowerCase()}.</p>}<p className="fine">Works itself out from your adventures and {i.reflections} shared {i.reflections === 1 ? "reflection" : "reflections"}. Private ones never count.</p></>
-            : <p>Impact appears here by itself, and on the island, as you add adventures and share reflections.</p>}</section>
+        <button className="button big wide lead-action" onClick={() => setAdd(true)}><Icon name="plus" />Add an adventure</button>
+        {data.adventures.length ? <ul className="trips">{data.adventures.map((a) => <li key={a.id}><Link href={`/adventure/${a.id}`} style={kindStyle(a.kinds[0] ?? "camp")}><span className="trip-icons">{(a.kinds.length ? a.kinds : ["camp"]).map((k) => <KindIcon key={k} kind={k} size={30} />)}</span><b>{a.title}</b><small>{niceDate(a.date)} · {a.count === 1 ? "1 activity" : `${a.count} activities`}</small>{a.toDo > 0 && <em>{a.toDo} to look back on</em>}</Link></li>)}</ul>
+          : <section className="card"><h2>Start with one adventure</h2><p>A camp, a hike, or one afternoon of helping out. Then add what you did there.</p></section>}
+        {loose.length > 0 && <section><h2>Other activities</h2><ul className="list">{[...loose].reverse().map((a) => <li key={a.id}><Link href={`/activity/${a.id}`}><span className="thumb" style={kindStyle(a.kind)}><KindIcon kind={a.kind} size={22} /></span><span><b>{a.title}</b><small>{niceDate(a.date)}</small></span>{a.worked && <Verdict is={a.worked} />}</Link></li>)}</ul></section>}
+        <section className="card"><h2>What we have changed</h2>
+          {i.spices.length || i.sdgs.length || data.tried.length ? <><TallyBar t={data.tally} /><h3>In the world</h3>{i.sdgs.length ? <Sdgs ids={i.sdgs} /> : <p>Goals show up as you describe what you did.</p>}<h3>In us</h3>{i.spices.length ? <SpiceTags ids={i.spices} /> : <p>This fills in as people share reflections.</p>}{i.skills.length > 0 && <p>Shown in action: {i.skills.join(", ").toLowerCase()}.</p>}
+            {data.tried.length > 0 && <details><summary>What worked, and what didn&apos;t</summary><Tried topics={data.tried} /></details>}
+            <p className="fine">Works itself out. Private reflections never count.</p></> : <p>This fills in by itself as you add activities and look back on them.</p>}
+          {!data.practice && <Link className="button glassy wide" href="/group">See our Scout group</Link>}</section>
         {data.feed.length > 0 && <section><h2>Lately</h2><ul className="feed">{data.feed.map((f) => { const line = <><Face name={f.who} size={36} /><span><b>{f.who}</b> {f.what} <strong>{f.title}</strong><small>{ago(f.at, today)}</small></span></>; return <li key={f.id + f.what}>{f.href ? <Link href={f.href}>{line}</Link> : <button onClick={() => setTab("ideas")}>{line}</button>}</li>; })}</ul></section>}
       </>}
-      {tab === "ideas" && <>
-        <Ideas ai={data.ai} />
-        {data.plans.length > 0 && <section><h2>Planned</h2>{data.plans.map((p) => (
-          <article className="plan-card" key={p.id}><span className="thumb" style={kindStyle(p.kind)}><KindIcon kind={p.kind} size={24} /></span><div><h3>{p.title}</h3>{p.story && <p>{p.story}</p>}{p.steps.length > 0 && <ol>{p.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}
-            <div className="row"><button className="button small" onClick={() => setAdd({ plan: p })}>We did it</button>{p.mine && <button className="link" disabled={busy} onClick={() => run(() => act.removeActivity(p.id))}>Drop this plan</button>}</div></div></article>))}</section>}
-        <section><h2>Done</h2>{data.activities.length ? <div className="tiles">{[...data.activities].reverse().map((a) => <Link key={a.id} href={`/activity/${a.id}`} className="tile" style={kindStyle(a.kind)}><KindIcon kind={a.kind} size={54} /><b>{a.title}</b><small>{niceDate(a.date)}{a.reflected ? "" : " · look back"}</small></Link>)}</div> : <p>Nothing yet. Add the last thing you did together.</p>}</section>
-      </>}
-      {tab === "people" && <People data={data} busy={busy} run={run} />}
-      {add && <AddActivity today={today} plan={add.plan} ai={data.ai} close={closeAdd} />}
+      {tab === "ideas" && <><Ideas ai={data.ai} /><Plans plans={data.plans} did={(p) => setDid({ ...p, adventureId: data.plans.find((x) => x.id === p.id)?.adventureId })} /></>}
+      {tab === "people" && <People data={data} groups={groups} countries={countries} />}
+      {add && <AddAdventure data={data} today={today} close={() => { setAdd(false); if (adding) router.replace("/patrol"); }} />}
+      {did && <AddActivity today={today} plan={did} ai={data.ai} close={() => setDid(null)} adventures={data.adventures} />}
     </Panel>
   );
 }
 
-function Ideas({ ai }: { ai: boolean }) {
+function AddAdventure({ data, today, close }: { data: Data; today: string; close: () => void }) {
   const { busy, error, run, router } = useAction();
-  const [wish, setWish] = useState("");
-  const [list, setList] = useState<{ title: string; kind: string; why: string; steps: string[] }[]>([]);
-  const [taken, setTaken] = useState<string[]>([]);
-  const ask = (w: string) => { setWish(w); run(() => act.ideas(w), (d) => { setList(d.ideas); setTaken([]); }); };
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState(today);
   return (
-    <section className="card dream"><h2>What could we do next?</h2>
-      <form onSubmit={(e) => { e.preventDefault(); ask(wish); }}><div className="inline"><label className="sr" htmlFor="wish">What are you in the mood for?</label><input id="wish" value={wish} onChange={(e) => setWish(e.target.value)} maxLength={300} placeholder="Half a day, with water" /><button className="round go" disabled={busy} aria-label="Find ideas"><Orb busy={busy} /></button></div></form>
-      <div className="starters">{["Help neighbors", "Out in nature", "Build something", "Surprise us"].map((s) => <button key={s} type="button" disabled={busy} onClick={() => ask(s === "Surprise us" ? "" : s)}>{s}</button>)}</div>
-      <Problem text={error} />
-      {list.map((i, n) => (
-        <article key={i.title} className="idea" style={{ animationDelay: `${n * 90}ms` }}><span className="thumb" style={kindStyle(i.kind)}><KindIcon kind={i.kind} size={24} /></span><div><h3>{i.title}</h3><p>{i.why}</p>
-          <button className="chip" disabled={busy || taken.includes(i.title)} onClick={() => run(() => act.addPlan(i), () => { setTaken([...taken, i.title]); router.refresh(); })}>{taken.includes(i.title) ? "On the island" : "Plan this"}</button></div></article>))}
-      {list.length > 0 && <p className="fine">{ai ? "AI ideas can miss local rules or risks. Check safety together." : "Check safety and local rules together."}</p>}
-    </section>
+    <Sheet title="Add an adventure" close={close}>
+      <form onSubmit={(e) => { e.preventDefault(); run(() => act.createAdventure({ title, date }), (id) => { burst(); router.push(`/adventure/${id}`); }); }}>
+        <label className="field"><span>What do you call it?</span><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} minLength={2} required autoFocus placeholder="Summer camp" /></label>
+        <div className="starters">{["Summer camp", "Weekend hike", "Helping our street"].map((s) => <button type="button" key={s} onClick={() => setTitle(s)}>{s}</button>)}</div>
+        <label className="field"><span>When did it start?</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
+        <Problem text={error} /><button className="button big wide" disabled={busy || title.trim().length < 2}>{busy ? "Adding it…" : "Next: add what you did"}</button>
+      </form>
+      {data.adventures.length > 0 && <><h3>Or add to one you have</h3><ul className="list">{data.adventures.slice(0, 4).map((a) => <li key={a.id}><Link href={`/adventure/${a.id}?add=1`}><span className="thumb" style={kindStyle(a.kinds[0] ?? "camp")}><KindIcon kind={a.kinds[0] ?? "camp"} size={22} /></span><span><b>{a.title}</b><small>{niceDate(a.date)}</small></span><Icon name="plus" /></Link></li>)}</ul></>}
+    </Sheet>
   );
 }
 
-function People({ data, busy, run }: { data: Data; busy: boolean; run: ReturnType<typeof useAction>["run"] }) {
+function People({ data, groups, countries }: { data: Data; groups: GroupName[]; countries: string[] }) {
+  const { busy, error, run, router } = useAction();
   const [copied, setCopied] = useState(false);
+  const [g, setG] = useState({ group: data.group?.name ?? "", city: data.group?.city ?? "", country: data.group?.country ?? data.country });
+  const [edit, setEdit] = useState(false);
   return <>
+    <Problem text={error} />
+    {data.code && <section className="card invite"><h2>Invite your Scouts</h2><p>They sign in, type this code, and they&apos;re in.</p><button className="code" onClick={() => navigator.clipboard.writeText(data.code!).then(() => setCopied(true), () => {})}>{data.code}<small>{copied ? "Copied" : "Tap to copy"}</small></button>
+      <button className="link" disabled={busy} onClick={() => confirm("Make a new code? The old one stops working.") && run(act.renewCode, () => { setCopied(false); router.refresh(); })}>Make a new code</button></section>}
     {data.pending.length > 0 && <section className="card"><h2>Asking to join</h2><ul className="people">{data.pending.map((p) => <li key={p.id}><Face name={p.name} /><span><b>{p.name}</b><small>{p.email}</small></span><button className="chip" disabled={busy} onClick={() => run(() => act.decideMember({ userId: p.id, approve: true }))}>Let in</button><button className="chip quiet" disabled={busy} onClick={() => run(() => act.decideMember({ userId: p.id, approve: false }))}>Decline</button></li>)}</ul></section>}
-    <section><ul className="people">{data.members.map((m) => <li key={m.id}><Face name={m.name} /><span><b>{m.name}</b>{m.guide && <small>Guide</small>}</span>
+    <section><h2>In this patrol</h2><ul className="people">{data.members.map((m) => <li key={m.id}><Face name={m.name} /><span><b>{m.name}</b>{m.guide && <small>Patrol leader</small>}</span>
       <Link className="chip" href={`/feedback?to=${m.id}`}><Icon name="heart" size={16} />Kudos</Link>
-      {data.isGuide && !data.practice && !m.guide && <button className="link" disabled={busy} onClick={() => confirm(`Remove ${m.name} from the patrol? Their reflections stay in their own account.`) && run(() => act.decideMember({ userId: m.id, approve: false }))}>Remove</button>}</li>)}</ul></section>
-    {data.code && <section className="card invite"><h2>Invite people</h2><p>They enter this code after signing in, and you let them in here.</p><button className="code" onClick={() => navigator.clipboard.writeText(data.code!).then(() => setCopied(true), () => {})}>{data.code}<small>{copied ? "Copied" : "Tap to copy"}</small></button></section>}
+      {data.isGuide && !data.practice && !m.guide && <select aria-label={`Change ${m.name}`} value="" disabled={busy} onChange={(e) => { const v = e.target.value; if (v === "lead" && confirm(`Make ${m.name} the patrol leader? You stay in the patrol.`)) run(() => act.handOver(m.id)); if (v === "out" && confirm(`Remove ${m.name}? Their reflections stay in their own account, and the patrol gets a new code.`)) run(() => act.decideMember({ userId: m.id, approve: false })); }}><option value="">More</option><option value="lead">Make leader</option><option value="out">Remove</option></select>}</li>)}</ul></section>
+    {data.isGuide && !data.practice && <section className="card"><h2>Our Scout group</h2>{data.group && !edit ? <p>{data.group.name}, {data.group.city}, {data.group.country} <button className="link" onClick={() => setEdit(true)}>Change</button></p>
+      : <form onSubmit={(e) => { e.preventDefault(); run(() => act.setPatrolGroup(g), () => { setEdit(false); router.refresh(); }); }}>{!data.group && <p>Add it to see what your patrols do together.</p>}<GroupFields value={g} set={setG} groups={groups} countries={countries} /><button className="button" disabled={busy}>Save</button></form>}</section>}
   </>;
-}
-
-function AddActivity({ today, plan, ai, close }: { today: string; plan?: Plan; ai: boolean; close: () => void }) {
-  const { busy, error, run, router } = useAction();
-  const [said, setSaid] = useState("");
-  const [f, setF] = useState<null | { title: string; kind: string; date: string; story: string; problem: string; outcome: string }>(null);
-  const [question, setQuestion] = useState("");
-  const first = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { first.current?.focus(); }, []);
-  const set = (k: keyof NonNullable<typeof f>) => (e: { target: { value: string } }) => setF({ ...f!, [k]: e.target.value });
-  if (!f) return (
-    <Sheet title={plan ? plan.title : "What did you do together?"} close={close}>
-      <form onSubmit={(e) => { e.preventDefault(); run(() => act.draftActivity(said), (d) => { setF({ title: plan?.title ?? d.title, kind: plan?.kind ?? d.kind, date: today, story: d.story, problem: d.problem, outcome: d.outcome }); setQuestion(d.question); }); }}>
-        <SmartText field="activity" label={plan ? "How did it go?" : "Tell it the way you'd tell a friend"} value={said} onChange={setSaid} ai={ai} rows={5} max={2000} inputRef={first} placeholder="We cleaned the river bank with some neighbors, because…" context={plan ? `Planned: ${plan.title}. ${plan.story}` : ""} />
-        <Problem text={error} /><button className="button big wide" disabled={busy || said.trim().length < 20}>{busy ? <><Orb busy />Sorting it out…</> : "Next"}</button>
-        <p className="fine">Please leave out names and exact places.</p>
-      </form>
-    </Sheet>
-  );
-  return (
-    <Sheet title="Does this look right?" close={close}>
-      <form onSubmit={(e) => { e.preventDefault(); run(() => act.addActivity({ ...f, planId: plan?.id }), (id) => { burst(); router.push(`/activity/${id}`); }); }}>
-        <label className="field"><span>Name</span><input value={f.title} onChange={set("title")} maxLength={90} minLength={3} required /></label>
-        <fieldset className="kinds"><legend className="sr">Kind</legend>{KINDS.map((k) => <label key={k.id}><input type="radio" name="kind" checked={f.kind === k.id} onChange={() => setF({ ...f, kind: k.id })} /><span><i style={kindStyle(k.id)}><KindIcon kind={k.id} size={22} /></i>{k.label}</span></label>)}</fieldset>
-        <label className="field"><span>When</span><input type="date" value={f.date} max={today} onChange={set("date")} required /></label>
-        <label className="field"><span>What we did</span><textarea rows={3} value={f.story} onChange={set("story")} minLength={20} maxLength={2000} required /></label>
-        {question && <p className="note"><Orb />{question}</p>}
-        <label className="field"><span>The problem we worked on</span><textarea rows={2} value={f.problem} onChange={set("problem")} maxLength={800} placeholder="Optional" /></label>
-        <label className="field"><span>What happened, including what didn&apos;t work</span><textarea rows={2} value={f.outcome} onChange={set("outcome")} maxLength={1200} placeholder="Optional. This helps other patrols most." /></label>
-        <Problem text={error} /><button className="button big wide" disabled={busy}>{busy ? "Placing it…" : "Place it on the island"}</button>
-      </form>
-    </Sheet>
-  );
 }

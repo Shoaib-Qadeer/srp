@@ -16,7 +16,13 @@ This first version is for people aged 18 and over.
 
 **Help while typing.** Every longer text box shows what is already clear and what is missing. That part runs in the browser. With a Gemini key, a short hint follows after a pause, which means that typed text is sent to Google before the person presses send. The 18+ screen says so. Voice input uses the browser's own speech service, which may send audio to the browser's maker.
 
-Guides approve members and read shared final reflections. Managers see patterns for groups of five or more. The administrator approves guides.
+**How it is organized.** A city has Scout groups, a Scout group has patrols, a patrol has Scouts. A patrol adds an adventure, then activities inside it. By the fire it decides together whether each one worked, partly worked or didn't, and whether that was felt or measured. Results add up for the patrol, the Scout group, the city and the administrator.
+
+**Who can do what.** Anyone over 18 can sign up a patrol, and leads it. A patrol's code lets Scouts in straight away; removing someone changes the code. The leader reads shared final reflections. Managers see patterns for groups of five or more. Other patrols in the same Scout group see an activity's title and what was decided, never stories, names or reflections.
+
+**Administration** is at `/admin`, and nothing in the app links to it. Only the addresses in `ADMIN_EMAILS` get in. The switch "New patrols need my approval" is on by default. When it is off, anyone can start a patrol and use the AI help, up to `AI_TOTAL_LIMIT` calls a day in total.
+
+**The science.** `src/data/science.ts` holds short notes that are matched by the words a patrol used. They appear only after the patrol has made its own guess. Have a teacher or scientist review them before wide use. When no note fits, AI may write one, and the page says so.
 
 ## Rules the code enforces
 

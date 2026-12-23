@@ -13,7 +13,7 @@ async function person(email: string) {
 const practicing = async (email: string) => { const u = await person(email); await s.startPractice(u); return fresh(u); };
 const real = async () => {
   const admin = await person("admin@example.org");
-  await s.createPatrol(admin, { name: "Real Foxes", country: "France", emblem: "pine" });
+  await s.createPatrol(admin, { name: "Real Foxes", country: "France", city: "Paris", group: "Loups", emblem: "pine" });
   return fresh(admin);
 };
 
@@ -28,7 +28,8 @@ describe("practice patrol", () => {
   it("is full of things to try, and labeled as sample", async () => {
     const u = await practicing("ana@example.org");
     const v = await s.patrolView(u);
-    expect(v.activities.length).toBe(4);
+    expect(v.activities.length).toBe(5);
+    expect(v.adventures.length).toBe(3);
     expect(v.plans.length).toBe(1);
     expect(v.impact.spices.length).toBeGreaterThan(2);
     expect(v.members.filter((m) => m.id !== u._id).every((m) => m.name.includes("(sample)"))).toBe(true);
@@ -44,25 +45,25 @@ describe("practice patrol", () => {
     expect(JSON.stringify(await s.adminView(admin))).not.toContain("sample");
     await expect(s.viewActivity(admin, a.id)).rejects.toThrow(/private/);
   });
-  it("lets someone practice while a real guide decides, then clears itself", async () => {
+  it("lets someone practice while their patrol waits for approval, then clears itself", async () => {
     const admin = await real();
-    const u = await practicing("ana@example.org");
-    await s.joinPatrol(u, (await s.patrolView(admin)).code!);
-    expect((await fresh(u)).practice).toBe(true);
-    expect((await s.patrolView(admin)).pending.map((p) => p.id)).toEqual([u._id]);
-    await s.decideMember(admin, { userId: u._id, approve: true });
-    const now = await fresh(u);
-    expect([now.practice, now.patrolId, now.wants]).toEqual([false, admin.patrolId, null]);
+    const u = await person("ana@example.org");
+    await s.createPatrol(u, { name: "Owls", country: "France", city: "Lyon", group: "Loups", emblem: "moon" });
+    await s.startPractice(await fresh(u));
+    expect(await fresh(u)).toMatchObject({ practice: true, wants: expect.any(String) });
+    const [w] = (await s.adminView(admin)).waiting;
+    await s.decidePatrol(admin, { patrolId: w.id, approve: true });
+    expect(await fresh(u)).toMatchObject({ practice: false, patrolId: w.id, wants: null, membership: "approved" });
     expect(await collection<User>("users").find({ sample: true })).toEqual([]);
+    expect(await collection("adventures").find()).toEqual([]);
   });
-  it("cannot be joined by code or used to gain a guide's rights elsewhere", async () => {
+  it("cannot be joined by code or used to reach a real patrol", async () => {
     const u = await practicing("ana@example.org");
     const other = await person("eve@example.org");
     await expect(s.joinPatrol(other, `PRACTICE-${u.patrolId}`)).rejects.toThrow();
     const admin = await real();
     const id = await s.addPlan(admin, { title: "Secret plan", kind: "camp", why: "", steps: [] });
     await expect(s.viewActivity(u, id)).rejects.toThrow(/private/);
-    await expect(s.createPatrol(u, { name: "Mine", country: "France", emblem: "pine" })).rejects.toThrow(/approval/);
   });
   it("uses AI only for trusted people", async () => {
     process.env.GEMINI_API_KEY = "x";
@@ -111,7 +112,7 @@ describe("plans, kudos, reactions and sparks", () => {
     expect((await s.exportData(u)).dailySparks.length).toBe(1);
     expect(JSON.stringify(await s.patrolView(u))).not.toContain("asked for help twice");
     await s.deleteAccount(u, "DELETE");
-    for (const c of ["users", "patrols", "activities", "reflections", "feedback", "facts", "sparks"]) expect(await collection(c).find()).toEqual([]);
+    for (const c of ["users", "patrols", "activities", "reflections", "feedback", "facts", "sparks", "adventures"]) expect(await collection(c).find()).toEqual([]);
   });
 });
 

@@ -23,7 +23,7 @@ export const SDGS = [
   { id: 10, label: "Reduced inequalities", color: "#DD1367", words: ["refugee", "disab", "inclusion", "included", "wheelchair", "elderly", "older resident"] },
   { id: 11, label: "Sustainable cities and communities", color: "#D97F0E", words: ["neighborhood", "neighbourhood", "community"] },
   { id: 12, label: "Responsible consumption and production", color: "#A37B1E", words: ["recycl", "reuse", "plastic", "waste", "litter", "compost", "trash"] },
-  { id: 13, label: "Climate action", color: "#3F7E44", words: ["climate", "heatwave", "emission", "carbon", "flood", "drought"] },
+  { id: 13, label: "Climate action", color: "#3F7E44", words: ["climate", "too hot", "heatwave", "emission", "carbon", "flood", "drought"] },
   { id: 14, label: "Life below water", color: "#0A97D9", words: ["ocean", "beach", "river", "marine", "coast"] },
   { id: 15, label: "Life on land", color: "#56A02B", words: ["tree", "forest", "wildlife", "bird", "biodiversity", "habitat", "planted"] },
   { id: 16, label: "Peace, justice and strong institutions", color: "#00689D", words: ["peace", "conflict", "vote", "justice", "mediat", "council"] },
