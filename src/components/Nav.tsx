@@ -10,7 +10,7 @@ export function Nav({ patterns, asked, member }: { patterns: boolean; asked: num
   if (path === "/" || path === "/welcome" || path.startsWith("/admin") || path.endsWith("/reflect") || path.endsWith("/campfire")) return null;
   const tab = (href: string, label: string, icon: string, also?: string | string[], count?: number) => {
     const on = path.startsWith(href) || [also ?? []].flat().some((x) => path.startsWith(x));
-    return <Link key={href} href={href} aria-current={on ? "page" : undefined}><Icon name={icon} /><span>{label}</span>{count ? <b className="count">{count}<span className="sr"> new</span></b> : null}</Link>;
+    return <Link key={href} href={href} prefetch aria-current={on ? "page" : undefined}><Icon name={icon} /><span>{label}</span>{count ? <b className="count">{count}<span className="sr"> new</span></b> : null}</Link>;
   };
   return (
     <nav className="dock glass" aria-label="Main">

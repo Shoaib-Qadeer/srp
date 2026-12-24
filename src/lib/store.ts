@@ -109,7 +109,9 @@ function mongoCollection<T extends Doc>(name: string, db: () => Promise<Db>): Co
     },
     async insert(doc) {
       try {
-        await (await col()).insertOne(doc as never);
+        const c = await col();
+        await shared.indexes;
+        await c.insertOne(doc as never);
       } catch (error) {
         if ((error as { code?: number }).code === 11000) throw new DuplicateError(name);
         throw error;
@@ -135,6 +137,7 @@ function mongoCollection<T extends Doc>(name: string, db: () => Promise<Db>): Co
 interface Shared {
   memory: Map<string, Map<string, Doc>>;
   db?: Promise<Db>;
+  indexes?: Promise<unknown>;
 }
 const holder = globalThis as unknown as { __srp?: Shared };
 const shared: Shared = (holder.__srp ??= { memory: new Map() });
@@ -144,11 +147,13 @@ function connect(): Promise<Db> {
     const client = new MongoClient(process.env.MONGODB_URI!, { maxPoolSize: 5 });
     await client.connect();
     const db = client.db(process.env.MONGODB_DB || "srp");
-    await Promise.all([
+    // Reading can start at once. Only adding something new waits, because the rules against doubles live here.
+    shared.indexes = Promise.all([
       ...Object.entries(UNIQUE).flatMap(([c, sets]) =>
         sets.map((keys) => db.collection(c).createIndex(Object.fromEntries(keys.map((k) => [k, 1])), { unique: true }))),
       ...Object.entries(INDEXES).flatMap(([c, keys]) => keys.map((k) => db.collection(c).createIndex({ [k]: 1 }))),
     ]);
+    shared.indexes.catch(() => { shared.db = undefined; });
     return db;
   })().catch((error) => {
     shared.db = undefined;
@@ -161,7 +166,15 @@ export function collection<T extends Doc>(name: string): Collection<T> {
   if (process.env.MONGODB_URI) return mongoCollection<T>(name, connect);
   if (process.env.VERCEL) throw new Error("MONGODB_URI is missing");
   if (!shared.memory.has(name)) shared.memory.set(name, new Map());
-  return memoryCollection<T>(name, shared.memory.get(name) as Map<string, T>);
+  const c = memoryCollection<T>(name, shared.memory.get(name) as Map<string, T>);
+  const wait = Number(process.env.MEMORY_DELAY) || 0;
+  return wait ? slowed(c, wait) : c;
+}
+
+/** Local speed checks: MEMORY_DELAY=90 imitates a database on another continent. */
+function slowed<T extends Doc>(c: Collection<T>, ms: number): Collection<T> {
+  const late = <A extends unknown[], R>(f: (...a: A) => Promise<R>) => async (...a: A) => { await new Promise((r) => setTimeout(r, ms)); return f(...a); };
+  return { find: late(c.find), findOne: late(c.findOne), insert: late(c.insert), update: late(c.update), increment: late(c.increment), remove: late(c.remove) };
 }
 
 /** Tests only. */

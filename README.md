@@ -88,3 +88,7 @@ npm run build
 - The islands and the globe are drawn live with three.js. On a slow device the glass turns solid; without WebGL a plain sky is shown.
 - Practice patrols use AI only for guides, administrators and the email domains in `AI_TRUSTED_DOMAINS`, so strangers cannot use up the Gemini budget.
 - The world map is drawn from Natural Earth data, which is in the public domain. Run `npm run world` to rebuild it.
+
+## Speed
+
+Put the Vercel function region next to the MongoDB cluster: every screen asks the database a few questions, so distance is what people feel. `/admin` has a "Speed" check that shows both the region and the time to the database. The main screens load ahead of time and are kept for a minute; anything a person changes clears that. To imitate a distant database locally, start with `MEMORY_DELAY=90`.

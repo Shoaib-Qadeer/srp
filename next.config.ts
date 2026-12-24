@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["mongodb"],
+  // Going back to a screen within a minute shows it at once. Any change people make clears this.
+  experimental: { staleTimes: { dynamic: 60, static: 60 } },
   async headers() {
     return [
       {

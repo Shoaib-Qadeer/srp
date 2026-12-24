@@ -54,6 +54,7 @@ export function AdminPage({ data, countries }: { data: Data; countries: string[]
         <label className="field"><span>Find by name or email</span><input value={find} onChange={(e) => setFind(e.target.value)} /></label>
         <ul className="people">{people.map((p) => <Person key={`${p.id}${p.role}${p.country}`} p={p} countries={countries} busy={busy} save={(role, country) => run(() => act.setRole({ userId: p.id, role, country }))} />)}</ul>
         <p className="fine">A manager sees patterns for one country or for all, never names or reflections.</p></section>}
+      <Speed />
       <p className="row"><Link className="link" href="/">Open the app</Link><button className="link" onClick={() => signOut({ callbackUrl: "/admin" })}>Sign out</button></p>
     </Panel>
   );
@@ -68,5 +69,15 @@ function Person({ p, countries, busy, save }: { p: Data["people"][number]; count
       {role === "manager" && <select aria-label={`Country for ${p.name}`} value={country} onChange={(e) => setCountry(e.target.value)}><option value="">Every country</option>{countries.map((c) => <option key={c}>{c}</option>)}</select>}
       {(role === "manager" ? p.role !== "manager" || country !== p.country : p.role === "manager") && <button className="chip" disabled={busy} onClick={() => save(role, country)}>Save</button>}
     </li>
+  );
+}
+
+function Speed() {
+  const { busy, error, run } = useAction();
+  const [s, setS] = useState<{ region: string; ms: number } | null>(null);
+  return (
+    <section className="card"><h2>Speed</h2>
+      {s ? <p>Server: <b>{s.region}</b>. The database answers in <b>{s.ms} ms</b>. {s.ms <= 25 ? "They are close together. That is good." : "They are far apart, and every screen pays for it. In Vercel, set the function region to the one nearest your MongoDB cluster, then deploy again."}</p> : <p>See how far the server is from the database.</p>}
+      <Problem text={error} /><button className="button small glassy" disabled={busy} onClick={() => run(act.speedCheck, setS)}>{busy ? "Measuring…" : s ? "Measure again" : "Measure"}</button></section>
   );
 }

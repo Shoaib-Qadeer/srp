@@ -72,3 +72,4 @@ export async function invite(i: In<typeof s.invite>) { return run((u) => s.invit
 export async function skipActivity(id: string) { return run((u) => s.skipActivity(u, id)); }
 export async function saveResult(i: In<typeof s.saveResult>) { return run((u) => s.saveResult(u, i)); }
 export async function explain(id: string) { return run((u) => s.explain(u, id), false); }
+export async function speedCheck() { return run((u) => s.speedCheck(u), false); }

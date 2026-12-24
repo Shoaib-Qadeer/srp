@@ -280,6 +280,14 @@ export async function adminView(u: User) {
   };
 }
 
+/** How far apart the server and the database are. Every tap pays for this distance a few times. */
+export async function speedCheck(u: User) {
+  requireAdmin(u);
+  const times: number[] = [];
+  for (let i = 0; i < 4; i++) { const start = performance.now(); await settings().findOne({ _id: "app" }); times.push(performance.now() - start); }
+  return { region: process.env.VERCEL_REGION ?? "this computer", ms: Math.round(Math.min(...times)) };
+}
+
 export async function setApproval(u: User, on: boolean) {
   requireAdmin(u);
   const set = { approvePatrols: on === true };
@@ -395,10 +403,10 @@ export async function removeAdventure(u: User, adventureId: string) {
 }
 
 export async function adventureView(u: User, adventureId: string) {
-  const v = await ownAdventure(u, adventureId);
-  const [patrol, every, shared, mine, people] = await Promise.all([
-    patrols().findOne({ _id: v.patrolId }), activities().find({ adventureId: v._id }, { sort: { date: 1 } }), reflections().find({ patrolId: v.patrolId, status: "shared" }),
-    reflections().find({ userId: u._id }), users().find({ patrolId: v.patrolId, membership: "approved" }),
+  const patrolId = requireMember(u);
+  const [v, patrol, every, shared, mine, people] = await Promise.all([
+    ownAdventure(u, adventureId), patrols().findOne({ _id: patrolId }), activities().find({ adventureId: id(adventureId), patrolId }, { sort: { date: 1 } }), reflections().find({ patrolId, status: "shared" }),
+    reflections().find({ userId: u._id }), users().find({ patrolId, membership: "approved" }),
   ]);
   const acts = every.filter((a) => !a.planned);
   const own = shared.filter((r) => acts.some((a) => a._id === r.activityId));
@@ -561,10 +569,17 @@ export async function react(u: User, input: { activityId: string; kind: string }
 
 export async function viewActivity(u: User, activityId: string) {
   requireAdult(u);
-  const a = await activities().findOne({ _id: id(activityId) });
+  const key = id(activityId);
+  const [a, all, cheers, known, asked] = await Promise.all([
+    activities().findOne({ _id: key }), reflections().find({ activityId: key }), reactions().find({ activityId: key }),
+    facts().find({ activityId: key }, { sort: { createdAt: 1 } }), feedback().find({ activityId: key, askerId: u._id }, { sort: { createdAt: -1 } }),
+  ]);
   const member = Boolean(a && inPatrol(u, a.patrolId));
   if (!a || (!member && !a.published)) throw new AppError("This activity is private or no longer exists.");
-  const [patrol, all, cheers] = await Promise.all([patrols().findOne({ _id: a.patrolId }), reflections().find({ activityId: a._id }), reactions().find({ activityId: a._id })]);
+  const [patrol, adventure, people] = await Promise.all([
+    patrols().findOne({ _id: a.patrolId }), member && a.adventureId ? adventures().findOne({ _id: a.adventureId }) : Promise.resolve(null),
+    member ? users().find({ patrolId: a.patrolId, membership: "approved" }) : Promise.resolve([]),
+  ]);
   const shared = all.filter((r) => r.status === "shared");
   const base = {
     id: a._id, title: a.title, kind: a.kind, date: a.date, story: a.story, problem: a.problem, outcome: a.outcome,
@@ -572,11 +587,6 @@ export async function viewActivity(u: User, activityId: string) {
     patrol: { id: a.patrolId, name: patrol?.name ?? "A patrol", country: patrol?.country ?? "", emblem: patrol?.emblem ?? "flame" },
   };
   if (!member) return { ...base, member: false as const };
-  const [adventure, people, known, asked] = await Promise.all([
-    a.adventureId ? adventures().findOne({ _id: a.adventureId }) : Promise.resolve(null),
-    users().find({ patrolId: a.patrolId, membership: "approved" }), facts().find({ activityId: a._id }, { sort: { createdAt: 1 } }),
-    feedback().find({ activityId: a._id, askerId: u._id }, { sort: { createdAt: -1 } }),
-  ]);
   const name = (x: string) => people.find((p) => p._id === x)?.name ?? "A former member";
   const guide = Boolean(patrol && leads(u, patrol));
   const mine = all.filter((r) => r.userId === u._id).sort((x, y) => y.createdAt.localeCompare(x.createdAt));
@@ -904,18 +914,20 @@ export type { Mood };
 
 export async function trail(u: User) {
   requireAdult(u);
-  const mine = await reflections().find({ userId: u._id }, { sort: { createdAt: 1 } });
   const member = u.membership === "approved" && u.patrolId;
-  const [acts, inbox, news, patrol] = await Promise.all([
-    activities().find({ _id: { $in: mine.map((r) => r.activityId) } }),
+  const day = now().slice(0, 10);
+  // Everything goes out together: each trip to the database costs time on every tap.
+  const [mine, inbox, patrol, patrolActs, asked, trips, written] = await Promise.all([
+    reflections().find({ userId: u._id }, { sort: { createdAt: 1 } }),
     member ? feedback().find({ responderId: u._id, status: "asked" }) : Promise.resolve([]),
-    feedback().find({ askerId: u._id, status: "answered", seen: false }),
     member ? patrols().findOne({ _id: u.patrolId! }) : Promise.resolve(null),
-  ]);
-  const [patrolActs, asked, trips] = await Promise.all([
     member ? activities().find({ patrolId: u.patrolId! }, { sort: { date: -1 }, limit: 200 }) : Promise.resolve([]),
     feedback().find({ askerId: u._id }), member ? adventures().find({ patrolId: u.patrolId! }) : Promise.resolve([]),
+    sparks().find({ userId: u._id }, { sort: { day: -1 }, limit: 5 }),
   ]);
+  const news = asked.filter((f) => f.status === "answered" && f.seen === false);
+  const missing = mine.map((r) => r.activityId).filter((x) => !patrolActs.some((a) => a._id === x));
+  const acts = [...patrolActs, ...(missing.length ? await activities().find({ _id: { $in: missing } }) : [])];
   const skipped = new Set(u.skips ?? []);
   const happened = patrolActs.filter((a) => !a.planned);
   const stops = mine.flatMap((r) => {
@@ -939,8 +951,7 @@ export async function trail(u: User) {
   const fresh = done.some((r) => Date.now() - Date.parse(r.finishedAt!) < 24 * 3600_000);
   const mood: Mood = inbox.length || news.length ? "campfire" : fresh ? "aurora" : open.length || waiting.length ? "golden" : done.length ? "day" : "dawn";
   const skills = SKILLS.map((s) => ({ id: s.id, label: s.label, means: s.means, spicesOf: s.spices, quotes: done.flatMap((r) => r.final!.skills.filter((x) => x.id === s.id).map((x) => x.quote)) })).filter((s) => s.quotes.length);
-  const recentSparks = await sparks().find({ userId: u._id }, { sort: { day: -1 }, limit: 5 });
-  const day = now().slice(0, 10);
+  const recentSparks = written.slice(0, 5);
   const today = recentSparks.find((x) => x.day === day);
   return {
     spark: { question: today?.question ?? sparkFor(day), answer: today?.answer ?? "" },
@@ -985,16 +996,16 @@ export async function answerSpark(u: User, answer: string) {
 
 export async function patrolView(u: User) {
   const patrolId = requireMember(u);
-  const [patrol, trips, every, all, people, asking] = await Promise.all([
-    patrols().findOne({ _id: patrolId }), adventures().find({ patrolId }, { sort: { date: -1 } }), activities().find({ patrolId }, { sort: { date: 1 } }),
+  const own = patrols().findOne({ _id: patrolId });
+  const [patrol, group, looked, trips, every, all, people, asking] = await Promise.all([
+    own, own.then((p) => (p?.groupId ? groups().findOne({ _id: p.groupId }) : null)), reflections().find({ userId: u._id }), adventures().find({ patrolId }, { sort: { date: -1 } }), activities().find({ patrolId }, { sort: { date: 1 } }),
     reflections().find({ patrolId, status: "shared" }), users().find({ patrolId }), users().find({ wants: patrolId }),
   ]);
   if (!patrol) throw new AppError("This patrol no longer exists.");
-  const group = patrol.groupId ? await groups().findOne({ _id: patrol.groupId }) : null;
   const acts = every.filter((a) => !a.planned);
   const nameOf = (x: string | null) => (x === u._id ? "You" : people.find((p) => p._id === x)?.name ?? "A former member");
   const guide = leads(u, patrol);
-  const mineDone = new Set((await reflections().find({ userId: u._id })).map((r) => r.activityId));
+  const mineDone = new Set(looked.map((r) => r.activityId));
   const recent = acts.some((a) => Date.now() - Date.parse(a.createdAt) < 3 * 86400_000);
   const mood: Mood = !acts.length ? "dawn" : acts.some((a) => !mineDone.has(a._id)) ? "golden" : recent ? "aurora" : "day";
   return {
@@ -1020,13 +1031,14 @@ export async function patrolView(u: User) {
 /** What the patrols of one Scout group did together, and the other groups in the same city. */
 export async function groupView(u: User) {
   const patrolId = requireMember(u);
-  const patrol = await patrols().findOne({ _id: patrolId });
-  const group = patrol?.groupId ? await groups().findOne({ _id: patrol.groupId }) : null;
+  const [patrol, known] = await Promise.all([patrols().findOne({ _id: patrolId }), groups().find()]);
+  const group = known.find((g) => g._id === patrol?.groupId);
   if (!patrol || !group) return { group: null, practice: patrol?.practice === true, isGuide: Boolean(patrol && leads(u, patrol)) };
-  const sites = await groups().find({ cityKey: group.cityKey });
+  const sites = known.filter((g) => g.cityKey === group.cityKey);
   const near = (await patrols().find({ groupId: { $in: sites.map((g) => g._id) } })).filter((p) => p.status !== "waiting");
-  const acts = (await activities().find({ patrolId: { $in: near.map((p) => p._id) } })).filter((a) => !a.planned);
-  const shared = await reflections().find({ patrolId: { $in: near.map((p) => p._id) }, status: "shared" });
+  const ids = near.map((p) => p._id);
+  const [every, shared] = await Promise.all([activities().find({ patrolId: { $in: ids } }), reflections().find({ patrolId: { $in: ids }, status: "shared" })]);
+  const acts = every.filter((a) => !a.planned);
   const sum = (list: Patrol[]) => {
     const own = acts.filter((a) => list.some((p) => p._id === a.patrolId));
     return { patrols: list.length, activities: own.length, tally: tally(own), impact: impactOf(own, shared.filter((r) => own.some((a) => a._id === r.activityId))), tried: whatWorked(own) };
@@ -1045,8 +1057,8 @@ export async function groupView(u: User) {
 export async function worldView(u: User) {
   requireAdult(u);
   const [acts, all] = await Promise.all([activities().find({ published: true }, { sort: { date: -1 }, limit: 1000 }), patrols().find({ practice: { $ne: true } })]);
-  const shared = await reflections().find({ status: "shared", activityId: { $in: acts.map((a) => a._id) } });
-  const cheers = await reactions().find({ activityId: { $in: acts.map((a) => a._id) } });
+  const ids = acts.map((a) => a._id);
+  const [shared, cheers] = await Promise.all([reflections().find({ status: "shared", activityId: { $in: ids } }), reactions().find({ activityId: { $in: ids } })]);
   return all.flatMap((p) => {
     const own = acts.filter((a) => a.patrolId === p._id);
     if (!own.length) return [];
