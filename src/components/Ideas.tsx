@@ -5,10 +5,11 @@ import * as act from "@/app/actions";
 import { SDGS, type SdgId } from "@/lib/catalog";
 import { Problem, Sdgs } from "./bits";
 import { KindIcon } from "./icons";
+import { Lens } from "./ScienceNotes";
 import { Orb, kindStyle } from "./kit";
 import { useAction } from "./use-action";
 
-type Idea = { title: string; kind: string; why: string; steps: string[]; sdgs: SdgId[] };
+type Idea = { title: string; kind: string; why: string; science: string; steps: string[]; sdgs: SdgId[] };
 
 /** Activities that suit a patrol and a global goal. */
 export function Ideas({ ai, adventureId = null }: { ai: boolean; adventureId?: string | null }) {
@@ -27,7 +28,7 @@ export function Ideas({ ai, adventureId = null }: { ai: boolean; adventureId?: s
       <Problem text={error} />
       {list?.length === 0 && <p>No idea fits both. Clear the text, or try another goal.</p>}
       {list?.map((i, n) => (
-        <article key={i.title} className="idea" style={{ animationDelay: `${n * 90}ms` }}><span className="thumb" style={kindStyle(i.kind)}><KindIcon kind={i.kind} size={24} /></span><div><h3>{i.title}</h3><p>{i.why}</p><Sdgs ids={i.sdgs} small />
+        <article key={i.title} className="idea" style={{ animationDelay: `${n * 90}ms` }}><span className="thumb" style={kindStyle(i.kind)}><KindIcon kind={i.kind} size={24} /></span><div><h3>{i.title}</h3><p>{i.why}</p><Lens text={i.science} /><Sdgs ids={i.sdgs} small />
           <button className="chip" disabled={busy || taken.includes(i.title)} onClick={() => run(() => act.addPlan({ ...i, adventureId }), () => { setTaken([...taken, i.title]); router.refresh(); })}>{taken.includes(i.title) ? "Planned" : "Plan this"}</button></div></article>))}
       {list && list.length > 0 && <p className="fine">{ai && byAi ? "AI ideas can miss local rules or risks. " : ""}Check safety and local rules together.</p>}
       <p className="fine">World Scouting also has <a href="https://sdgs.scout.org" target="_blank" rel="noreferrer">activities and badges for these goals</a>.</p>
@@ -35,11 +36,11 @@ export function Ideas({ ai, adventureId = null }: { ai: boolean; adventureId?: s
   );
 }
 
-export interface PlanItem { id: string; title: string; kind: string; story: string; steps: string[]; aims: SdgId[]; mine: boolean }
+export interface PlanItem { id: string; title: string; kind: string; story: string; steps: string[]; aims: SdgId[]; lens: string; mine: boolean }
 export function Plans({ plans, did }: { plans: PlanItem[]; did: (p: PlanItem) => void }) {
   const { busy, error, run } = useAction();
   if (!plans.length) return null;
   return <section><h2>Planned</h2><Problem text={error} />{plans.map((p) => (
-    <article className="plan-card" key={p.id}><span className="thumb" style={kindStyle(p.kind)}><KindIcon kind={p.kind} size={24} /></span><div><h3>{p.title}</h3>{p.story && <p>{p.story}</p>}{p.steps.length > 0 && <ol>{p.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}<Sdgs ids={p.aims} />
+    <article className="plan-card" key={p.id}><span className="thumb" style={kindStyle(p.kind)}><KindIcon kind={p.kind} size={24} /></span><div><h3>{p.title}</h3>{p.story && <p>{p.story}</p>}<Lens text={p.lens} />{p.steps.length > 0 && <ol>{p.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}<Sdgs ids={p.aims} />
       <div className="row"><button className="button small" onClick={() => did(p)}>We did it</button>{p.mine && <button className="link" disabled={busy} onClick={() => run(() => act.removeActivity(p.id))}>Drop this plan</button>}</div></div></article>))}</section>;
 }

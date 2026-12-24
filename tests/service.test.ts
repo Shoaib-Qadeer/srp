@@ -299,11 +299,12 @@ describe("adventures, results and Scout groups", () => {
     await expect(act(q.guide, { ...roof, adventureId: trip })).rejects.toThrow(/not in your patrol/);
     await expect(s.removeAdventure(p.guide, trip)).rejects.toThrow(/first/);
   });
-  it("explains a result with a science note, only after the patrol has decided", async () => {
+  it("shows the science from the start, with the word for it, and keeps a notebook", async () => {
     const p = await patrol("a");
     const ana = await p.join("ana");
     const id = await act(ana, roof);
-    expect((await s.viewActivity(ana, id)).science).toBeNull();
+    expect((await s.viewActivity(ana, id)).science).toMatchObject({ ai: false, notes: [{ id: "white", term: "Albedo" }] });
+    expect((await s.patrolView(ana)).notebook).toMatchObject([{ term: "Albedo", acts: [{ id, worked: null }] }]);
     const sci = await s.saveResult(ana, { activityId: id, worked: "yes", how: "measured", saw: "4 degrees cooler", guess: "White does not hold heat", next: "Try a wall" });
     expect(sci).toMatchObject({ ai: false, notes: [{ id: "white" }] });
     await expect(s.saveResult(ana, { activityId: id, worked: "great", how: "felt", saw: "", guess: "", next: "" })).rejects.toThrow(/did it work/);
@@ -313,7 +314,7 @@ describe("adventures, results and Scout groups", () => {
     const p = await patrol("a");
     const id = await act(p.guide, { title: "Singing on the bus", kind: "event", story: "We sang songs on the bus for two whole hours." });
     process.env.GEMINI_API_KEY = "x";
-    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ sure: true, why: "Moving in time can bond people.", limit: "Not always.", test: "Ask people before and after." }) }] } }] })));
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ sure: true, term: "Synchrony", means: "moving in time together", why: "Moving in time can bond people.", limit: "Not always.", test: "Ask people before and after." }) }] } }] })));
     expect(await s.saveResult(p.guide, { activityId: id, worked: "partly", how: "felt", saw: "", guess: "", next: "" })).toMatchObject({ ai: true, notes: [{ why: "Moving in time can bond people." }] });
   });
   it("adds patrols up to one Scout group and city, however it is spelled, and keeps stories inside", async () => {

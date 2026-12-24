@@ -24,7 +24,7 @@ export function ActivityPage({ a }: { a: Data }) {
       <header className="cover" style={kindStyle(a.kind)}><KindIcon kind={a.kind} size={96} /><small><Emblem id={a.patrol.emblem} size={14} /> {a.patrol.name}, {a.patrol.country} · {niceDate(a.date)}</small><h1>{a.title}</h1></header>
       {a.member && <Actions a={a} />}
       {a.result && <section className="card outcome"><Verdict is={a.result.worked} how={a.result.how} />{a.result.saw && <p>{a.result.saw}</p>}{a.result.next && <p><b>Next time: </b>{a.result.next}</p>}{a.member && <Link className="link" href={`/activity/${a.id}/campfire`}>Decide again</Link>}</section>}
-      {a.science && <ScienceNotes science={a.science} guess={a.result?.guess ?? ""} plan={a.member ? { adventureId: a.adventure?.id ?? null } : null} />}
+      {!a.planned && <ScienceNotes key={a.result?.guess ?? ""} science={a.science} guess={a.result?.guess ?? ""} ask={a.member && !a.result ? a.id : a.member && !a.science.notes.length ? a.id : null} plan={a.member ? { adventureId: a.adventure?.id ?? null } : null} />}
       <section className="prose"><p>{a.story}</p>{a.problem && <><h2>The problem</h2><p>{a.problem}</p></>}{a.outcome && <><h2>What happened</h2><p>{a.outcome}</p></>}<Cheers id={a.id} cheers={a.cheers} /></section>
       <section className="card"><h2>What it touched</h2><SpiceTags ids={a.impact.spices} /><Sdgs ids={a.impact.sdgs} />
         {!a.impact.spices.length && <p>The six dimensions light up as people share what they learned.</p>}

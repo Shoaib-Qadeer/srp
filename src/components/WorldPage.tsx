@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import * as act from "@/app/actions";
 import { EXAMPLES } from "@/data/examples";
+import { findNotes } from "@/data/science";
 import world from "@/data/world.json";
 import { SDGS, SPICES, type SdgId, type SpiceId } from "@/lib/catalog";
 import type { worldView } from "@/lib/service";
@@ -12,6 +13,7 @@ import { Problem, Sdgs, SpiceTags, Verdict, WORKED, type WorkedId } from "./bits
 import { Cheers } from "./Cheers";
 import { Emblem, Icon, KindIcon } from "./icons";
 import { burst, Orb, Panel, kindStyle } from "./kit";
+import { Lens } from "./ScienceNotes";
 import { useAction } from "./use-action";
 
 type Real = Awaited<ReturnType<typeof worldView>>[number];
@@ -82,10 +84,12 @@ function StoryCard({ s, why, canPlan }: { s: Story; why?: string; canPlan: boole
   const { busy, error, run } = useAction();
   const [plan, setPlan] = useState<{ title: string; why: string; steps: string[]; question: string } | null>(null);
   const [saved, setSaved] = useState(false);
+  const note = findNotes([s.story, s.problem, s.outcome], s.title, 2)[0];
   return (
     <article className="story"><header style={kindStyle(s.kind)}><KindIcon kind={s.kind} size={58} /><div><small>{s.from}{s.example && <em>Example</em>}</small><h3>{s.example ? s.title : <Link href={`/activity/${s.id}`}>{s.title}</Link>}</h3></div></header>
       <div className="story-in">{why && <p className="why">{why}</p>}
         {s.result && <Verdict is={s.result.worked} how={s.result.how} />}{s.problem && <p><b>The problem</b>{s.problem}</p>}<p><b>What they tried</b>{s.story}</p>{s.outcome && <p><b>What happened</b>{s.outcome}</p>}{s.result?.next && <p><b>What they&apos;d try next</b>{s.result.next}</p>}
+        {note && <Lens text={`${note.term}: ${note.why}`} />}
         <SpiceTags ids={s.spices} /><Sdgs ids={s.sdgs} small />
         {s.cheers && <Cheers id={s.id} cheers={s.cheers} />}
         {canPlan && !plan && <button className="chip" disabled={busy} onClick={() => run(() => act.adaptStory(s), setPlan)}>{busy ? <Orb busy /> : <Icon name="patrol" size={17} />}{busy ? "Thinking about your place…" : "Make it ours"}</button>}

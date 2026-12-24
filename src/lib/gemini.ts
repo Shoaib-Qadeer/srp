@@ -215,24 +215,24 @@ export function adventureIdeas(wish: string, country: string, missing: string[],
   return ask(
     `${PLAIN}
 Suggest 3 different activities a patrol of adult Scouts could do in one day with little money. Safe, local and concrete, in the spirit of Scouting: active, outdoors where possible, done as a small team, useful to others. Never assume facts about their town.
-why: one sentence on the good it could do. steps: 3 short first steps.`,
+why: one sentence on the good it could do. science: the scientific word behind the activity, a colon, then one simple textbook sentence about it. Leave it empty if you are not sure. steps: 3 short first steps.`,
     [data("what they wish for", wish), data("what they did before", past.join("\n")), `Country: ${country}.`, goal ? `Every idea must clearly work on goal ${goal}: ${SDGS.find((g) => g.id === goal)!.label}.` : "", `Dimensions not shown yet: ${SPICES.filter((s) => missing.includes(s.id)).map((s) => `${s.label} (${s.about})`).join("; ") || "none"}.`].join("\n"),
-    obj({ ideas: list(obj({ title: str, kind: kinds, why: str, steps: list(str) })) }),
-    z.object({ ideas: z.array(z.object({ title: z.string().min(3).max(90), kind: z.string(), why: z.string().max(400), steps: z.array(z.string().max(200)).max(6) })).max(6) }),
+    obj({ ideas: list(obj({ title: str, kind: kinds, why: str, science: str, steps: list(str) })) }),
+    z.object({ ideas: z.array(z.object({ title: z.string().min(3).max(90), kind: z.string(), why: z.string().max(400), science: z.string().max(400), steps: z.array(z.string().max(200)).max(6) })).max(6) }),
   );
 }
 
 /** Used only when no checked science note fits. */
-export function explainWhy(a: Activity, r: { worked: string; how: string; saw: string; guess: string }) {
+export function explainWhy(a: Activity, r: { worked: string; how: string; saw: string; guess: string } | null) {
   return ask(
     `${PLAIN}
 A Scout patrol tried something. Explain in very simple words the natural or social science that may be behind what they saw. Well-established textbook knowledge only.
-why: one or two short sentences, saying what may be going on. limit: one sentence on when it would not hold, or what else could explain it. test: one safe, cheap experiment that would check it. No fire, chemicals, heights, deep water or tests on people's bodies.
+term: the one scientific word for it. means: that word explained in under 12 simple words. why: one or two short sentences, saying what may be going on. limit: one sentence on when it would not hold, or what else could explain it. test: one safe, cheap experiment that would check it. No fire, chemicals, heights, deep water or tests on people's bodies.
 If you are not sure, or no science is involved, set sure to false and leave the rest empty.`,
-    data("activity", activityBrief(a)) + data("what they decided", `Worked: ${r.worked}. Known by: ${r.how}. ${r.saw}`) + data("their own guess", r.guess),
-    obj({ sure: { type: "BOOLEAN" }, why: str, limit: str, test: str }),
-    z.object({ sure: z.boolean(), why: z.string().max(500), limit: z.string().max(300), test: z.string().max(400) }),
-  ).then((x) => (x?.sure && x.why && x.test ? { why: x.why, limit: x.limit, test: x.test } : null));
+    data("activity", activityBrief(a)) + (r ? data("what they decided", `Worked: ${r.worked}. Known by: ${r.how}. ${r.saw}`) + data("their own guess", r.guess) : ""),
+    obj({ sure: { type: "BOOLEAN" }, term: str, means: str, why: str, limit: str, test: str }),
+    z.object({ sure: z.boolean(), term: z.string().max(60), means: z.string().max(160), why: z.string().max(500), limit: z.string().max(300), test: z.string().max(400) }),
+  ).then((x) => (x?.sure && x.why && x.test ? { term: x.term, means: x.means, why: x.why, limit: x.limit, test: x.test } : null));
 }
 
 export function adaptStory(from: { title: string; story: string; problem: string; outcome: string }, country: string) {

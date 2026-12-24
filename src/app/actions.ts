@@ -71,3 +71,4 @@ export async function removeAdventure(id: string) { return run((u) => s.removeAd
 export async function invite(i: In<typeof s.invite>) { return run((u) => s.invite(u, i)); }
 export async function skipActivity(id: string) { return run((u) => s.skipActivity(u, id)); }
 export async function saveResult(i: In<typeof s.saveResult>) { return run((u) => s.saveResult(u, i)); }
+export async function explain(id: string) { return run((u) => s.explain(u, id), false); }

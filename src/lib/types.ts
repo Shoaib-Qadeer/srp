@@ -80,7 +80,7 @@ export interface Adventure {
 export type Worked = "yes" | "partly" | "no";
 /** What the patrol agreed on by the fire. It never says who said what. */
 export interface Outcome { worked: Worked; how: "felt" | "measured"; saw: string; guess: string; next: string; at: string }
-export interface Science { why: string; limit: string; test: string }
+export interface Science { term?: string; means?: string; why: string; limit: string; test: string }
 
 export interface Activity {
   _id: string;
@@ -98,6 +98,8 @@ export interface Activity {
   adventureId?: string | null;
   /** Goals a plan aims at. What was reached comes from what people report. */
   aims?: SdgId[];
+  /** One line on the science behind a planned idea. */
+  lens?: string;
   result?: Outcome | null;
   /** Only when no checked note fits: an explanation from AI. */
   science?: Science | null;

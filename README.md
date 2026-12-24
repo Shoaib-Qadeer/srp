@@ -22,7 +22,7 @@ This first version is for people aged 18 and over.
 
 **Administration** is at `/admin`, and nothing in the app links to it. Only the addresses in `ADMIN_EMAILS` get in. The switch "New patrols need my approval" is on by default. When it is off, anyone can start a patrol and use the AI help, up to `AI_TOTAL_LIMIT` calls a day in total.
 
-**The science.** `src/data/science.ts` holds short notes that are matched by the words a patrol used. They appear only after the patrol has made its own guess. Have a teacher or scientist review them before wide use. When no note fits, AI may write one, and the page says so.
+**The science.** `src/data/science.ts` holds short notes that are matched by the words a patrol used. Each gives the scientific word, why it happens, when it does not hold and a small test. People are asked for their own guess first. The science shows on activities, ideas, plans, reflections, world stories and in the patrol's science notebook. Have a teacher or scientist review them before wide use. When no note fits, AI may write one, and the page says so.
 
 ## Rules the code enforces
 

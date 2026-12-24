@@ -29,6 +29,7 @@ export function ReflectionPage({ r }: { r: Awaited<ReturnType<typeof viewReflect
         {f.meaning && <section><h2>What it meant</h2><p>{f.meaning}</p></section>}
         <section><h2>Shown in action</h2><Skills final={f} /></section>
         {f.outside && <section className="outside"><h2>In words anyone would understand</h2><p>{f.outside}</p></section>}
+        {r.science && r.science.notes.length > 0 && <section><h2>The science in it</h2>{r.science.notes.map((n) => <div key={n.id} className="science-line"><Icon name="science" size={22} /><p>{n.term && <><b>{n.term}</b>, {n.means}. </>}{n.why}{r.science!.ai && <small> Written by AI, so check it.</small>}</p></div>)}</section>}
         {f.nextThen && <section><h2>Next</h2><p>{f.nextIf ? `If ${f.nextIf}, ` : ""}{f.nextThen}</p></section>}
         <Sdgs ids={f.sdgs.map((s) => s.id)} />
       </article>

@@ -61,6 +61,8 @@ export function PatrolPage({ data, adding, start, today, groups, countries }: { 
             {data.tried.length > 0 && <details><summary>What worked, and what didn&apos;t</summary><Tried topics={data.tried} /></details>}
             <p className="fine">Works itself out. Private reflections never count.</p></> : <p>This fills in by itself as you add activities and look back on them.</p>}
           {!data.practice && <Link className="button glassy wide" href="/group">See our Scout group</Link>}</section>
+        {data.notebook.length > 0 && <section className="card lab" id="notebook"><h2><Icon name="science" size={24} />Our science notebook</h2><p>{data.notebook.length === 1 ? "One idea" : `${data.notebook.length} ideas`} from science you have met so far.</p>
+          {data.notebook.map((n) => <details key={n.id} className="page"><summary><b>{n.term}</b>{n.means && <small>{n.means}</small>}</summary><p>{n.why}{n.ai ? " (Written by AI, so check it.)" : ""}</p><ul>{n.acts.map((x) => <li key={x.id}><Link href={`/activity/${x.id}#science`}>{x.title}</Link>{x.worked && <Verdict is={x.worked} how={x.how ?? undefined} />}</li>)}</ul></details>)}</section>}
         {data.feed.length > 0 && <section><h2>Lately</h2><ul className="feed">{data.feed.map((f) => { const line = <><Face name={f.who} size={36} /><span><b>{f.who}</b> {f.what} <strong>{f.title}</strong><small>{ago(f.at, today)}</small></span></>; return <li key={f.id + f.what}>{f.href ? <Link href={f.href}>{line}</Link> : <button onClick={() => setTab("ideas")}>{line}</button>}</li>; })}</ul></section>}
       </>}
       {tab === "ideas" && <><Ideas ai={data.ai} /><Plans plans={data.plans} did={(p) => setDid({ ...p, adventureId: data.plans.find((x) => x.id === p.id)?.adventureId })} /></>}
