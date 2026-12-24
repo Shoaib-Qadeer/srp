@@ -206,6 +206,11 @@ describe("reflection", () => {
     }
     expect(steps.filter((x) => x === 2).length).toBeGreaterThanOrEqual(2);
     expect(bodies.some((b) => b.includes("what did you do that shows this"))).toBe(true);
+    // English, always: the rule opens the instructions and closes the message in every single request.
+    for (const b of bodies.map((x) => JSON.parse(x))) {
+      expect(b.systemInstruction.parts[0].text.startsWith("Always write in English")).toBe(true);
+      expect(b.contents[0].parts[0].text).toMatch(/Always write in English[^\n]*$/);
+    }
     expect(r.final!.skills).toEqual([{ id: "deciding", quote: "I stopped the group" }]);
     expect(r.final!.sdgs).toEqual([]);
   });

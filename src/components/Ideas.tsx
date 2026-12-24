@@ -1,5 +1,6 @@
 "use client";
 
+import { GoalPicker } from "./GoalPicker";
 import { useState } from "react";
 import * as act from "@/app/actions";
 import { SDGS, type SdgId } from "@/lib/catalog";
@@ -23,7 +24,7 @@ export function Ideas({ ai, adventureId = null }: { ai: boolean; adventureId?: s
   return (
     <section className="card dream"><h2>What could we do next?</h2>
       <p>Pick a global goal you care about.</p>
-      <div className="strip goals">{SDGS.map((g) => <button type="button" key={g.id} className="goal" disabled={busy} aria-pressed={goal === g.id} style={{ "--c": g.color } as React.CSSProperties} onClick={() => ask(wish, goal === g.id ? null : g.id)}><b>{g.id}</b><span>{g.label}</span></button>)}</div>
+      <GoalPicker goal={goal} onPick={(g) => ask(wish, g)} disabled={busy} label="Global goal" none="Choose a global goal" />
       <form onSubmit={(e) => { e.preventDefault(); ask(wish, goal); }}><div className="inline"><label className="sr" htmlFor="wish">Anything else you wish for?</label><input id="wish" value={wish} onChange={(e) => setWish(e.target.value)} maxLength={300} placeholder="Half a day, with water" /><button className="round go" disabled={busy} aria-label="Find ideas"><Orb busy={busy} /></button></div></form>
       <Problem text={error} />
       {list?.length === 0 && <p>No idea fits both. Clear the text, or try another goal.</p>}

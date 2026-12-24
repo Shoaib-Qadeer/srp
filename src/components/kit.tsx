@@ -86,7 +86,7 @@ export function Mic({ onText }: { onText: (t: string) => void }) {
     if (on) return rec.current?.stop();
     const w = window as unknown as Record<string, new () => Speech>;
     const r = new (w.SpeechRecognition ?? w.webkitSpeechRecognition)();
-    r.lang = navigator.language || "en-US";
+    r.lang = "en-US";
     r.continuous = true;
     r.interimResults = false;
     r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) out.current(e.results[i][0].transcript.trim()); };

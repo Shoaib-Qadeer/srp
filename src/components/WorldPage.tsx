@@ -1,5 +1,6 @@
 "use client";
 
+import { GoalPicker } from "./GoalPicker";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import * as act from "@/app/actions";
@@ -68,7 +69,7 @@ export function WorldPage({ patrols, mine, canPlan }: { patrols: Real[]; mine: s
       </form>
       {!camp && all.length > 0 && <div className="filters">
         <div role="group" className="went" aria-label="Filter by how it went">{(["yes", "partly", "no"] as const).map((w) => <button type="button" key={w} className={w} aria-pressed={went === w} onClick={() => setWent(went === w ? null : w)}><Icon name={WORKED[w].icon} size={18} />{WORKED[w].label}</button>)}</div>
-        <div role="group" className="strip goals" aria-label="Filter by goal">{goals.map((g) => <button type="button" key={g.id} className="goal" aria-pressed={goal === g.id} style={{ "--c": g.color } as React.CSSProperties} onClick={() => setGoal(goal === g.id ? null : g.id)} ><b>{g.id}</b><span>{g.label}</span></button>)}</div>
+        <GoalPicker goal={goal} onPick={setGoal} goals={goals} label="Filter by global goal" none="All global goals" />
         {goal && <p className="fine">Lines on the globe join patrols that work on it.</p>}
         <div role="group" aria-label="Filter by dimension">{SPICES.map((s) => <button type="button" key={s.id} className="chip quiet" aria-pressed={dim === s.id} onClick={() => setDim(dim === s.id ? null : s.id)}><i style={{ background: s.color }} />{s.label}</button>)}</div></div>}
       {camp && <div className="campcard"><span className="crest"><Emblem id={camp.emblem} size={26} /></span><div><h2>{camp.name}</h2><p>{camp.country}{camp.example ? " · Example" : ""}</p></div><button className="round" aria-label="Back to all stories" onClick={() => setOpen(null)}><Icon name="close" size={18} /></button></div>}

@@ -92,3 +92,7 @@ npm run build
 ## Speed
 
 Put the Vercel function region next to the MongoDB cluster: every screen asks the database a few questions, so distance is what people feel. `/admin` has a "Speed" check that shows both the region and the time to the database. The main screens load ahead of time and are kept for a minute; anything a person changes clears that. To imitate a distant database locally, start with `MEMORY_DELAY=90`.
+
+## Language
+
+Everything is in English: screens, voice typing, form messages and the AI. The rule for the AI is `ENGLISH` in `src/lib/gemini.ts` and goes out with every request. Only quotes stay in the words a person used, because they are the proof behind a skill.
