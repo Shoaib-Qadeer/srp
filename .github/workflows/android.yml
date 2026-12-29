@@ -15,7 +15,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
-      - run: ./gradlew --no-daemon assembleRelease bundleRelease
+      - run: |
+          set -o pipefail
+          ./gradlew --no-daemon assembleRelease bundleRelease 2>&1 | tee ../build.log
+        shell: bash
         working-directory: android
       # A tag, not a branch, so that Vercel does not try to deploy it.
       - name: Keep the result under the tag "android-unsigned"
@@ -32,3 +35,15 @@ jobs:
           git commit -qm "Unsigned Android build of ${GITHUB_SHA::7}"
           git tag -f android-unsigned
           git push -f origin refs/tags/android-unsigned
+      - name: If it failed, keep the log under the tag "android-log"
+        if: failure()
+        run: |
+          mkdir -p logs && cp build.log logs/ 2>/dev/null || echo "It stopped before the build began." > logs/build.log
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git checkout --orphan log-only
+          git rm -rq --cached .
+          git add -f logs
+          git commit -qm "Android build log"
+          git tag -f android-log
+          git push -f origin refs/tags/android-log
