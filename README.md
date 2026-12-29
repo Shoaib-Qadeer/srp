@@ -96,3 +96,9 @@ Put the Vercel function region next to the MongoDB cluster: every screen asks th
 ## Language
 
 Everything is in English: screens, voice typing, form messages and the AI. The rule for the AI is `ENGLISH` in `src/lib/gemini.ts` and goes out with every request. Only quotes stay in the words a person used, because they are the proof behind a skill.
+
+## Android app
+
+`android/` holds a small Android app that opens this website full screen (a Trusted Web Activity, made with Bubblewrap). Change the website and the app changes with it; a new app version is only needed for a new icon, name or address. `.github/workflows/android.yml` builds it and keeps the unsigned files under the tag `android-unsigned`. The signing key is not in this repository.
+
+The address bar disappears once `/.well-known/assetlinks.json` lists the key that signed the app. After the first upload, copy the SHA-256 fingerprint of the app signing key from Play Console into `ANDROID_FINGERPRINTS` on Vercel and redeploy.

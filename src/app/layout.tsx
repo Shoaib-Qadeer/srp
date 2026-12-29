@@ -15,6 +15,8 @@ export const metadata: Metadata = {
   title: { default: `${APP_NAME} · ${APP_LONG_NAME}`, template: `%s · ${APP_NAME}` },
   description: "Look back on real activities, name what you learned, and see where your patrol makes a difference.",
   robots: { index: false },
+  appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "black-translucent" },
+  icons: { icon: "/icon.svg", apple: "/icons/apple-180.png" },
   other: { google: "notranslate" },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#12163a", viewportFit: "cover" };

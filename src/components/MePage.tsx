@@ -30,7 +30,7 @@ export function MePage(p: { name: string; email: string; style: string; earlier:
         <button className="button" disabled={busy}>{saved ? "Saved" : "Save"}</button>
       </form>
       <section className="manage"><h2>My data</h2>
-        <p>Your reflections belong to you. Take a copy whenever you like.</p>
+        <p>Your reflections belong to you. Take a copy whenever you like. <Link className="link" href="/privacy">How your data is handled</Link></p>
         <p><a className="button glassy" href="/api/my-data" download>Download my data</a></p>
         {p.inPatrol && <p><button className="link" disabled={busy} onClick={() => confirm("Leave your patrol? You keep your reflections.") && run(act.leavePatrol, () => router.push("/welcome"))}>Leave my patrol</button></p>}
         <details><summary>Delete my data</summary>

@@ -41,7 +41,7 @@ export function Landing({ google: hasGoogle, demo: hasDemo, failed, missing }: {
         </form>
       )}
       {missing.length > 0 && <p className="note">Sign-in opens soon. Settings still to add: {missing.join(", ")}.</p>}
-      <p className="fine">For people aged 18 and over in this first version. Your conversations stay private.</p>
+      <p className="fine">For people aged 18 and over in this first version. Your conversations stay private. <a href="/privacy">Privacy</a></p>
     </Panel>
   );
 }
