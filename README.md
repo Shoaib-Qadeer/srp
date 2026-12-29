@@ -99,6 +99,6 @@ Everything is in English: screens, voice typing, form messages and the AI. The r
 
 ## Android app
 
-`android/` holds a small Android app that opens this website full screen (a Trusted Web Activity, made with Bubblewrap). Change the website and the app changes with it; a new app version is only needed for a new icon, name or address. `.github/workflows/android.yml` builds it and keeps the unsigned files under the tag `android-unsigned`. The signing key is not in this repository.
+`android/` holds a small Android app that opens this website full screen (a Trusted Web Activity, made with Bubblewrap). Change the website and the app changes with it; a new app version is only needed for a new icon, name or address. `.github/workflows/android.yml` builds it. The unsigned files are on the Actions page, under the latest run. The signing key is not in this repository.
 
 The address bar disappears once `/.well-known/assetlinks.json` lists the key that signed the app. After the first upload, copy the SHA-256 fingerprint of the app signing key from Play Console into `ANDROID_FINGERPRINTS` on Vercel and redeploy.
